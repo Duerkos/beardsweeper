@@ -1,0 +1,122 @@
+// Plays the built game in a real browser with touches on a phone-sized screen.
+//   npm run play-test [-- site,site]      pictures go to shots/
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+
+const root = path.resolve(import.meta.dirname, '..');
+const url = process.env.URL || 'file:///' + path.join(root, 'index.html').replaceAll('\\', '/');
+const shots = path.join(root, 'shots');
+mkdirSync(shots, { recursive: true });
+const browser = await chromium.launch({ channel: process.env.CHANNEL || 'msedge' });
+const errors = [];
+
+async function open(width, height, scale = 2) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.stack));
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 300)); });
+  await page.goto(url); await page.waitForFunction(() => window.blocks);
+  const cdp = await ctx.newCDPSession(page);
+  const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  const hold = async (x, y, ms = 340) => { await touch('touchStart', [x, y]); await page.waitForTimeout(ms); await touch('touchEnd'); };
+  /** Turns the rock until a block can be tapped, and gives the place. */
+  const find = async (cell) => {
+    for (let k = 0; k < 6; k++) {
+      const at = await page.evaluate((i) => { const s = blocks.view.spot(i), f = blocks.view.free; return s && s.y > f.y && s.y < f.y + f.h && [-3, 3].every((d) => document.elementFromPoint(s.x + d, s.y + d)?.id === 'stage') ? s : null; }, cell);
+      if (at) return at;
+      await page.evaluate((i) => blocks.view.reveal([i], []), cell); await page.waitForFunction(() => !blocks.view.target); await page.waitForTimeout(60);
+    }
+    throw new Error('could not reach block ' + cell);
+  };
+  return { page, touch, hold, find, shot: (name) => page.screenshot({ path: path.join(shots, name + '.png') }) };
+}
+const state = (page) => page.evaluate(() => { const { game: g, rock: r } = blocks; return { over: g.over, dug: r.dug, left: r.left, broken: r.broken, saved: r.saved, total: r.pieces.length, cut: blocks.view.cut.depth, panel: !document.getElementById('panel').hidden, count: document.getElementById('gems').textContent }; });
+const settle = (page) => page.waitForFunction(() => !blocks.view.waits.length);
+
+/** Plays a whole rock by touch, with the moves that the logic proves. */
+async function play(t, id, level = 'miner') {
+  const { page, find, hold } = t;
+  await page.evaluate(([p, l]) => blocks.choose(p, l), [id, level]);
+  await page.waitForTimeout(250); await t.shot(`menu-${id}`);
+  await page.tap('#go');
+  if (await page.locator('#panel').isVisible()) await page.locator('#t-buttons button').nth(1).tap();
+  const first = await page.evaluate(() => { const f = blocks.view.free; for (let k = 0; k < 60; k++) { const x = f.x + f.w / 2 + k * 2, y = f.y + f.h / 2, at = blocks.view.pick(x, y); if (at.cell >= 0 && !blocks.rock.steel[at.cell]) return [x, y]; } });
+  await page.waitForTimeout(400); await page.touchscreen.tap(...first); await page.waitForTimeout(200); await settle(page);
+  assert.ok((await state(page)).dug, 'the first tap digs');
+  await page.waitForTimeout(300); await t.shot(`${id}-0`);
+  let digs = 1, marks = 0, cuts = 0;
+  for (;;) {
+    if ((await state(page)).over) break;
+    const h = await page.evaluate(() => blocks.rock.hint());
+    assert.ok(h, 'a move is left');
+    const at = await find(h.cells[0]);
+    if ((await state(page)).cut) cuts++;
+    if (h.kind === 'mark') { await hold(at.x, at.y); marks++; } else { await page.touchscreen.tap(at.x, at.y); digs++; }
+    const did = await page.evaluate((c) => ({ open: blocks.rock.open[c], mark: blocks.rock.mark[c], spot: blocks.view.spot(c), say: document.getElementById('say').textContent, turning: !!blocks.view.target, yaw: blocks.view.yaw, spin: blocks.view.spin.length(), wrong: blocks.rock.hint()?.kind, mode: blocks.game.tool }), h.cells[0]);
+    assert.ok(h.kind === 'mark' ? did.mark : did.open, `the ${h.kind} of ${h.cells[0]} at ${JSON.stringify(at)} went through: ${JSON.stringify(did)}`);
+    await settle(page);
+    if (digs + marks === 24) { await page.waitForTimeout(500); await t.shot(`${id}-1`); await page.evaluate(() => blocks.hint(true)); await page.waitForTimeout(900); await t.shot(`${id}-hint`); }
+    assert.ok(digs + marks < 500);
+  }
+  const s = await state(page);
+  assert.equal(s.broken, 0); assert.equal(s.saved, s.total);
+  await page.waitForTimeout(2600); await t.shot(`${id}-haul`);
+  await page.waitForFunction(() => !document.getElementById('panel').hidden, null, { timeout: 9000 });
+  assert.equal((await state(page)).count, `${s.total}/${s.total}`, 'every gem reached the counter');
+  await page.waitForTimeout(300); await t.shot(`${id}-won`);
+  assert.match(await page.textContent('#t-title'), /Every gem whole/);
+  console.log(`ok ${id}: ${s.total} gems by touch, ${digs} digs, ${marks} marks, ${cuts} moves with the slider`);
+  await page.locator('#t-buttons button').last().tap();
+}
+
+const t = await open(390, 780), { page } = t;
+await page.waitForTimeout(500);
+for (const id of (process.argv[2] || 'riverdale,glacia,ferrox,prisma,onyx').split(',')) await play(t, id);
+
+// Losing: hit three gems, then dig on. A mark guards a block.
+await page.evaluate(() => { blocks.choose('riverdale', 'miner'); blocks.start(true); });
+await page.waitForTimeout(300); await page.touchscreen.tap(195, 400); await page.waitForTimeout(300); await settle(page);
+const gem = () => page.evaluate(() => { const r = blocks.rock; return r.gem.findIndex((g, i) => g && !r.open[i] && r.reachable(i)); });
+let g = await gem(), at = await t.find(g);
+await t.hold(at.x, at.y); await page.touchscreen.tap(at.x, at.y); assert.equal((await state(page)).broken, 0, 'a marked block is not dug');
+await t.hold(at.x, at.y);
+for (let k = 1; k <= 3; k++) { g = await gem(); at = await t.find(g); await page.touchscreen.tap(at.x, at.y); await page.waitForTimeout(160); if (k === 1) await t.shot('break'); await settle(page); assert.equal((await state(page)).broken, k); }
+await page.waitForTimeout(1300); await t.shot('lost'); assert.match(await page.textContent('#t-title'), /Three gems/);
+await page.locator('#t-buttons button').nth(1).tap(); g = await gem(); at = await t.find(g); await page.touchscreen.tap(at.x, at.y); await page.waitForTimeout(300);
+assert.equal((await state(page)).broken, 4); assert.equal((await state(page)).panel, false); console.log('ok losing and digging on');
+
+// A closed page keeps the dig.
+const kept = await page.evaluate(() => [...blocks.rock.open].join(''));
+await page.reload(); await page.waitForFunction(() => window.blocks); assert.equal(await page.textContent('#go'), 'Keep digging'); await page.tap('#go');
+assert.equal(await page.evaluate(() => [...blocks.rock.open].join('')), kept); console.log('ok a dig is kept');
+
+// A drag never digs, a pinch zooms, the slider looks in, the lesson runs.
+await page.evaluate(() => { localStorage.clear(); blocks.game.over = true; }); await page.reload(); await page.waitForFunction(() => window.blocks);
+await page.tap('#go'); await page.locator('#t-buttons button').nth(0).tap();
+const yaw = await page.evaluate(() => blocks.view.yaw);
+await t.touch('touchStart', [200, 400]); for (let x = 0; x < 8; x++) { await t.touch('touchMove', [200 + x * 12, 400]); await page.waitForTimeout(16); } await t.touch('touchEnd');
+assert.equal((await state(page)).dug, false, 'a drag does not dig'); assert.ok(await page.evaluate(() => blocks.view.yaw) - yaw > 0.4);
+await page.waitForTimeout(500); await page.touchscreen.tap(195, 400); await page.waitForTimeout(2600); await t.shot('lesson'); assert.ok((await page.textContent('#say')).length > 10);
+await t.touch('touchStart', [150, 400], [250, 400]); await t.touch('touchMove', [100, 400], [300, 400]); await t.touch('touchEnd');
+assert.ok(await page.evaluate(() => blocks.view.zoom > 1.8)); await page.waitForTimeout(200); await t.shot('zoom'); await page.evaluate(() => { blocks.view.zoom = 1; });
+const bar = await page.locator('#track').boundingBox(), bx = bar.x + bar.width / 2;
+await t.touch('touchStart', [bx, bar.y + 12]); await t.touch('touchMove', [bx, bar.y + bar.height * 0.5]); await t.touch('touchEnd'); await page.waitForTimeout(250);
+assert.ok((await state(page)).cut > 0, 'the slider takes layers off'); await t.shot('look-in'); console.log('ok drag, pinch, slider, lesson');
+await page.tap('#menu'); await page.waitForTimeout(250); await t.shot('menu-panel'); assert.ok((await state(page)).panel, 'the menu opens');
+await page.locator('#t-buttons button').nth(0).tap();
+// A finger that rests on a wall shows what its number counts, and digs nothing if it slides off.
+await page.evaluate(() => { blocks.view.setCut(0); blocks.view.glow.clear(); blocks.view.framed.clear(); });
+const wall = await page.evaluate(() => { const v = blocks.view, f = v.free; for (let y = f.y + 60; y < f.y + f.h - 60; y += 9) for (let x = 60; x < 330; x += 9) { const p = v.pick(x, y); if (p.hole >= 0 && blocks.rock.number(p.hole)) return [x, y]; } });
+if (wall) { const n = await page.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)); await t.touch('touchStart', wall); await page.waitForTimeout(190); assert.ok(await page.evaluate(() => blocks.view.peek) >= 0); await t.shot('peek'); await t.touch('touchMove', [wall[0] + 40, wall[1]]); await t.touch('touchEnd'); assert.equal(await page.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)), n); console.log('ok peek'); }
+
+for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) {
+  const v = await open(w, h, 1); await v.page.waitForTimeout(400); await v.shot(`menu-${w}`);
+  await v.page.evaluate(() => { blocks.choose('ferrox', 'foreman'); blocks.start(true); document.getElementById('panel').hidden = true; blocks.game.paused = false; const f = blocks.view.free; });
+  await v.page.waitForTimeout(300); await v.page.evaluate(() => { const r = blocks.rock; blocks.tap({ cell: [...r.gem.keys()].filter((i) => r.reachable(i) && !r.steel[i]).at(-1), face: 2 }); });
+  await v.page.waitForTimeout(1200); await v.page.evaluate(() => blocks.hint()); await v.page.waitForTimeout(900); await v.shot(`dig-${w}`);
+}
+await browser.close();
+assert.deepEqual(errors, []);
+console.log('ok, no errors in the console');

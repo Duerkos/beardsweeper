@@ -1,0 +1,17 @@
+{
+  "name": "block-sweeper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dig gems out of a cube of blocks, with minesweeper numbers",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/rules.test.mjs",
+    "play-test": "node tests/browser.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0"
+  }
+}

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Block Sweeper</title>
+<meta name="claude:search" content="Block Sweeper, a 3D minesweeper game with cube blocks. Turn a floating rock, dig into it block by block, read the numbers on the walls of your holes and free the hidden gems without breaking them. Five rocks, each with its own rule. Works on phones held upright and with a mouse.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b0e16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<canvas id="stage" aria-label="The rock. Drag to turn it, tap a block to dig, hold a block to mark it as a gem."></canvas>
+<div id="flash"></div>
+<div id="bubble" hidden></div>
+
+<header id="hud" hidden>
+  <div class="row">
+    <button id="menu" class="small" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+    <div class="who"><b id="name"></b></div>
+    <div class="stat" id="count"><svg id="gemicon" viewBox="0 0 24 24"><path d="M6 3h12l5 7-11 12L1 10z" fill="currentColor" stroke="#0b0e16" stroke-width="1.5"/><path d="M1 10h22M6 3l3 7 3 12 3-12 3-7M9 10l3-7 3 7" fill="none" stroke="#0b0e16" stroke-opacity=".45" stroke-width="1.2"/></svg><b id="gems"></b></div>
+    <div class="stat"><b id="clock">0:00</b></div>
+  </div>
+  <div class="broken"><span>Broken</span><span id="broken"></span></div>
+  <p id="say" role="status"></p>
+</header>
+
+<div id="slice" hidden role="slider" tabindex="0" aria-label="Look inside: takes layers off" aria-valuemin="0" aria-orientation="vertical"><span>Look in</span><div id="track"><i id="knob"></i></div></div>
+
+<footer id="tools" hidden>
+  <button id="mode" class="tool"><img alt=""><span>Dig</span></button>
+  <button id="hint" class="tool"><img alt=""><span>Hint</span></button>
+</footer>
+
+<section id="pick" hidden>
+  <h1>Block Sweeper</h1>
+  <div id="gap"></div>
+  <div class="card">
+    <div class="title"><h2 id="p-name"></h2><span id="p-stars"></span></div>
+    <p class="tag"><b id="p-tag"></b><span id="p-info"></span></p>
+    <p id="p-rule"></p>
+    <div id="levels" role="group" aria-label="Difficulty"></div>
+    <button id="go" class="big">Dig</button>
+  </div>
+  <nav id="rocks" aria-label="Rocks"></nav>
+</section>
+
+<div id="panel" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="t-title"></h2><div id="t-body"></div><div id="t-buttons"></div></div></div>
+<script type="module">/*SCRIPT*/</script>
+</body>
+</html>

@@ -17,7 +17,9 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 | Glacia | Straight lines: a number counts the gems along the six straight lines from it, all the way through the ice |
 | Ferrox | Surface numbers: every side of the cube is a normal minesweeper board, and a number counts the 8 blocks around it on that side. Open all the safe blocks and the shell comes off, with the next cube under it |
 | Prisma | Colour count: the classic numbers, and each of the six colours hides the same number of gems. The coloured buttons count them, and show one colour alone |
-| Onyx | A small picross in 3D: the numbers are on the outside from the start, and each counts the gems in the line of blocks behind it. The gems make a figure, the same left and right |
+| Onyx | Picross 3D: a picture hides in the rock. A number counts its blocks in the line behind it: plain is one piece, in a circle two pieces, in a square three or more. Tap a number to clear a line whose blocks are marked, or to mark a line that is all picture; hold and slide to mark many. A picture block that is dug cracks |
+
+Onyx has 12 pictures of 5 by 5 (Cadet), 10 of 10 by 10 (Miner) and 6 of 15 by 15 (Foreman).
 
 Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** every shell of Ferrox starts with an opening made for you. A dig is kept when the page closes.
 
@@ -31,7 +33,7 @@ npm test            # the rules: the hints alone clear every kind of rock
 npm run play-test   # plays the built game by touch in Edge, pictures in shots/
 node tools/stats.mjs 30   # how long and how hard the rocks are, for tuning
 ```
-- `src/rules.js` the rules, the fair rocks and the hints (no screen), `src/shells.js` Ferrox, `src/kinds.js` Glacia, Prisma and Onyx, `src/sites.js` the rocks and levels.
+- `src/rules.js` the rules, the fair rocks and the hints (no screen), `src/shells.js` Ferrox, `src/kinds.js` Glacia and Prisma, `src/picross.js` Onyx, `src/pictures.js` its pictures (run `node tools/pictures.mjs` after a change: it checks them and chooses which numbers show), `src/sites.js` the rocks and levels.
 - `src/view.js` the 3D, `src/tiles.js` the block pictures, `src/dwarf.js` the dwarf out of boxes, `src/main.js` the screens and touch, `src/chatter.js` the dwarf's lines.
 
 ## Credits

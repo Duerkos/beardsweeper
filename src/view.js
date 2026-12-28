@@ -2,7 +2,8 @@
 // dwarf, the gems and the chips. It holds no rules.
 import * as THREE from 'three';
 import { LOOKS, RUBY } from './look.js';
-import { TILE, tileUV, digitUV, digitTexture, blockTexture, FRAME } from './tiles.js';
+import { TILE, tileUV, digitUV, digitTexture, blockTexture, FRAME, RING, BOX } from './tiles.js';
+import { PAINT } from './pictures.js';
 import { Dwarf } from './dwarf.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -40,7 +41,7 @@ export class View {
         void main(){ vec3 c=texture2D(map,vUv).rgb;
           float l=.52+.5*max(0.,dot(normalize(vN),normalize(vec3(-.35,.75,.62))));
           c*=l*vS.x*vS.y; float p=.62+.38*sin(time*5.);
-          c=mix(c,vM.rgb*(.72+.6*dot(c,vec3(.33))),vM.a*mix(1.,p,vS.z)); gl_FragColor=vec4(c,1.); }`,
+          if(vS.z>1.5) c=vM.rgb*l*vS.x*(.95+.5*dot(texture2D(map,vUv).rgb,vec3(.33))); else c=mix(c,vM.rgb*(.72+.6*dot(c,vec3(.33))),vM.a*mix(1.,p,vS.z)); gl_FragColor=vec4(c,1.); }`,
     }));
     this.digits = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
       uniforms: { map: { value: digitTexture() } }, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
@@ -208,6 +209,8 @@ export class View {
     if (i === this.focus && axis === undefined) return;
     this.focus = i; this.only = i === -1 ? null : new Set(i < 0 ? this.rock.ofColor(-2 - i) : this.rock.around(i, axis)); this.dirty = true;
   }
+  /** Is there something left to do among the blocks that are shown alone? */
+  axisLeft() { return !!this.only && [...this.only].some((i) => !this.rock.open[i] && !this.rock.mark[i]); }
   /** Does this hole show a numbered block? */
   numbered(i) { return !this.rock.site.flat && !this.rock.site.rows && !this.solid[i] && this.rock.open[i] && !this.isCut(i) && (this.focus === -1 || i === this.focus) && this.rock.number(i) > 0; }
 
@@ -226,8 +229,10 @@ export class View {
         });
         continue;
       }
-      const [x, y, z] = geo.pos[i], c = this.local(i), g = this.glow.get(i), h = i === this.pressed ? WHITE : g || (near.has(i) ? SOFT : [0, 0, 0, 0]), flip = (x * 7 + y * 13 + z * 5) % 3 === 0 ? 1 : 0;
-      const ruby = r.mark[i] || (r.site.rows && r.done && r.gem[i]); // The finished figure too.
+      const [x, y, z] = geo.pos[i], c = this.local(i), g = this.glow.get(i), flip = (x * 7 + y * 13 + z * 5) % 3 === 0 ? 1 : 0;
+      let h = i === this.pressed ? WHITE : g || (near.has(i) ? SOFT : [0, 0, 0, 0]);
+      const ruby = r.mark[i], paint = r.site.rows && r.done; // A finished picture shows its colours.
+      if (paint) { const q = new THREE.Color().setStyle(PAINT[r.paint[i]] || '#fff', THREE.LinearSRGBColorSpace); h = [q.r, q.g, q.b, 1]; }
       const there = (dx, dy, dz) => (this.drawn(geo.at(x + dx, y + dy, z + dz)) ? 1 : 0);
       FACES.forEach(({ n, u, v }, d) => {
         if (there(...n)) return;
@@ -239,7 +244,7 @@ export class View {
           nor.push(...n); uv.push(tx + tw * (a > 0 ? 1 - e : e), ty + th * (b > 0 ? 1 - e : e));
           const s1 = there(n[0] + u[0] * a, n[1] + u[1] * a, n[2] + u[2] * a), s2 = there(n[0] + v[0] * b, n[1] + v[1] * b, n[2] + v[2] * b);
           const k = s1 && s2 ? 0 : 3 - s1 - s2 - there(n[0] + u[0] * a + v[0] * b, n[1] + u[1] * a + v[1] * b, n[2] + u[2] * a + v[2] * b);
-          ao.push(k); shade.push(ruby ? 0.6 + AO[k] * 0.55 : AO[k], this.bare?.[i] ? 0.5 : r.color && !out && !ruby ? 0.85 : 1, g && i !== this.pressed ? 1 : 0); mark.push(...h);
+          ao.push(k); shade.push(ruby ? 0.6 + AO[k] * 0.55 : AO[k], this.bare?.[i] ? 0.5 : r.color && !out && !ruby ? 0.85 : 1, paint ? 2 : g && i !== this.pressed ? 1 : 0); mark.push(...h);
         }
         if (ao[0] + ao[2] >= ao[1] + ao[3]) idx.push(s, s + 1, s + 2, s, s + 2, s + 3); else idx.push(s + 1, s + 2, s + 3, s + 1, s + 3, s);
       });
@@ -307,9 +312,18 @@ export class View {
       quad(CORNERS.map(([x, y]) => [c.x + n[0] * o + (u.x * x + v.x * y) * size, c.y + n[1] * o + (u.y * x + v.y * y) * size, c.z + n[2] * o + (u.z * x + v.z * y) * size]), [[0, 0], [0, 0], [0, 0], [0, 0]], k, a);
     };
     const marked = (i, axis) => r.zone(i, axis).reduce((s, j) => s + r.mark[j], 0);
-    const lit = this.rock.site.rows ? [...this.framed].map((k) => k.split(':').map(Number)).concat(this.peek ? [[this.peek.at, this.peek.axis]] : []) : [];
-    const pointed = (i, axis) => lit.some(([j, a]) => a === axis && r.same(i, j, a)) || this.framed.has(i + ':' + axis) || i === this.focus || (this.peek && this.peek.at === i && this.peek.axis === axis);
-    for (let i = 0; i < geo.n; i++) {
+    const pointed = (i, axis) => this.framed.has(i + ':' + axis) || i === this.focus || (this.peek && this.peek.at === i && this.peek.axis === axis);
+    if (r.site.rows && !r.done) for (const l of r.lines) { // A number at both ends of a line, until it is settled.
+      const here = l.shown ? l.cells.filter((i) => !r.open[i]) : [];
+      if (!here.length || here.every((i) => r.mark[i])) continue;
+      const a = here.reduce((k, i) => k + r.mark[i], 0) === l.n && l.n ? 0.45 : 1;
+      for (const [i, d] of [[here[0], l.axis * 2 + 1], [here.at(-1), l.axis * 2]]) {
+        if (!this.drawn(i)) continue;
+        const c = this.local(i); onFace(c, d, l.n, l.kind > 1 ? 0.32 : 0.42, 0.01, a);
+        if (l.kind > 1) onFace(c, d, l.kind === 2 ? RING : BOX, 0.48, 0.012, a);
+      }
+    }
+    for (let i = 0; i < (r.site.rows ? 0 : geo.n); i++) {
       const c = this.local(i);
       if (this.bare) {
         if (!this.bare[i] || !this.drawn(i)) continue;
@@ -321,15 +335,6 @@ export class View {
         }
         continue;
       }
-      if (r.site.rows) {
-        if (!this.drawn(i)) continue;
-        for (let d = 0; d < 6; d++) {
-          if (!r.outer(i, d)) continue;
-          const axis = d >> 1, n = r.number(i, axis), on = pointed(i, axis);
-          onFace(c, d, n, 0.36, 0.01, marked(i, axis) === n && !on ? 0.3 : 1); if (on) onFace(c, d, FRAME, 0.46, 0.015, 1);
-        }
-        continue;
-      }
       if (!this.numbered(i)) continue;
       const n = r.number(i), on = pointed(i, -1), full = marked(i, -1) === n && !on, size = on ? 0.33 : full ? 0.19 : 0.29;
       quad([[c.x, c.y, c.z], [c.x, c.y, c.z], [c.x, c.y, c.z], [c.x, c.y, c.z]], CORNERS.map(([x, y]) => [x * size, y * size]), n, on ? 1 : full ? 0.35 : 0.7);
@@ -337,6 +342,9 @@ export class View {
     const fill = (mesh, list) => { mesh.geometry.dispose(); mesh.geometry = new THREE.BufferGeometry(); for (const [k, a, w] of list) mesh.geometry.setAttribute(k, new THREE.Float32BufferAttribute(a, w)); };
     fill(this.digits, [['position', pos, 3], ['uv', uv, 2], ['off', off, 2], ['dim', dim, 1]]); this.digits.geometry.setIndex(idx);
   }
+
+  /** Turns the front to the eye, a little from the side. */
+  face() { const t = Math.PI * 2; this.spin.set(0, 0); this.target = { yaw0: this.yaw, pitch0: this.pitch, yaw: Math.round((this.yaw + 0.4) / t) * t - 0.4, pitch: 0.25, t: 0 }; }
 
   // --- Turning -------------------------------------------------------------------------------
 

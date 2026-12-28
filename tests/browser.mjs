@@ -37,7 +37,7 @@ const state = (page) => page.evaluate(() => { const { game: g, rock: r } = block
 const settle = (page) => page.waitForFunction(() => !blocks.view.waits.length);
 
 /** Plays a whole rock by touch, with the moves that the logic proves. */
-async function play(t, id, level = 'miner') {
+async function play(t, id, level = id === 'onyx' ? 'cadet' : 'miner') {
   const { page, find, hold } = t;
   await page.evaluate(([p, l]) => blocks.choose(p, l), [id, level]);
   await page.waitForTimeout(250); await t.shot(`menu-${id}`);
@@ -70,18 +70,18 @@ async function play(t, id, level = 'miner') {
     if (h.kind === 'mark') { await hold(at.x, at.y); marks++; } else { await page.touchscreen.tap(at.x, at.y); digs++; }
     const did = await page.evaluate((c) => ({ open: blocks.rock.open[c], mark: blocks.rock.mark[c], spot: blocks.view.spot(c), say: document.getElementById('say').textContent, turning: !!blocks.view.target, yaw: blocks.view.yaw, spin: blocks.view.spin.length(), wrong: blocks.rock.hint()?.kind, mode: blocks.game.tool }), h.cells[0]);
     assert.ok(h.kind === 'mark' ? did.mark : did.open, `the ${h.kind} of ${h.cells[0]} at ${JSON.stringify(at)} went through: ${JSON.stringify(did)}`);
-    if (id === 'onyx' && (await state(page)).over) { await page.waitForTimeout(900); await t.shot('onyx-figure'); }
     await settle(page);
     if (digs + marks === 24) { await page.waitForTimeout(500); await t.shot(`${id}-1`); await page.evaluate(() => blocks.hint(true)); await page.waitForTimeout(900); await t.shot(`${id}-hint`); }
     assert.ok(digs + marks < 500);
   }
   const s = await state(page);
+  if (id === 'onyx') { await page.waitForTimeout(2400); await t.shot('onyx-figure'); }
   assert.equal(s.broken, 0); assert.equal(s.saved, s.total);
   await page.waitForTimeout(2600); await t.shot(`${id}-haul`);
   await page.waitForFunction(() => !document.getElementById('panel').hidden, null, { timeout: 9000 });
-  assert.equal((await state(page)).count, `${s.total}/${s.total}`, 'every gem reached the counter');
+  assert.equal((await state(page)).count, id === 'onyx' ? '100%' : `${s.total}/${s.total}`, 'every gem reached the counter');
   await page.waitForTimeout(300); await t.shot(`${id}-won`);
-  assert.match(await page.textContent('#t-title'), /Every gem whole/);
+  assert.match(await page.textContent('#t-title'), id === 'onyx' ? /^An? / : /Every gem whole/);
   console.log(`ok ${id}: ${s.total} gems by touch, ${digs} digs, ${chords} of them on a number, ${marks} marks, ${cuts} moves with the slider`);
   await page.locator('#t-buttons button').last().tap();
 }
@@ -106,6 +106,17 @@ assert.equal((await state(page)).broken, 4); assert.equal((await state(page)).pa
 const kept = await page.evaluate(() => [...blocks.rock.open].join(''));
 await page.reload(); await page.waitForFunction(() => window.blocks); assert.equal(await page.textContent('#go'), 'Keep digging'); await page.tap('#go');
 assert.equal(await page.evaluate(() => [...blocks.rock.open].join('')), kept); console.log('ok a dig is kept');
+
+// Onyx: a hold that slides on marks more blocks; the big sizes show and answer.
+for (const level of ['miner', 'foreman']) {
+  await page.evaluate((l) => { blocks.choose('onyx', l); blocks.start(true); }, level); await page.waitForTimeout(500); await t.shot(`onyx-${level}`);
+  const s0 = await page.evaluate(() => { blocks.view.reveal([blocks.rock.geo.at(2, 2, blocks.rock.geo.size[2] - 1)], []); const v = blocks.view, r = blocks.rock, z = r.geo.size[2] - 1; return [1, 2, 3, 4].map((x) => v.spot(r.geo.at(x, 4, z))); });
+  await t.touch('touchStart', [s0[0].x, s0[0].y]); await page.waitForTimeout(400); for (const q of s0) { await t.touch('touchMove', [q.x, q.y]); await page.waitForTimeout(30); } await t.touch('touchEnd');
+  assert.equal(await page.evaluate(() => blocks.rock.mark.reduce((a, b) => a + b, 0)), 4, 'a slide marks four'); await page.evaluate(() => { blocks.rock.mark.fill(0); blocks.view.dirty = true; });
+  const ms = await page.evaluate(() => { const t = performance.now(); blocks.hint(true); return performance.now() - t; }); await page.waitForTimeout(700); await t.shot(`onyx-${level}-hint`); assert.ok(ms < 400, 'a hint is quick: ' + ms);
+  await page.evaluate(() => { const r = blocks.rock; blocks.view.setFocus(-1); for (let k = 0; k < 60; k++) { const h = r.hint(); if (!h) break; for (const c of h.cells) if (h.kind === 'mark') r.toggle(c); else { r.dig(c); blocks.view.remove(c); } } blocks.view.glow.clear(); blocks.view.dirty = true; }); await page.waitForTimeout(500); await t.shot(`onyx-${level}-half`);
+}
+console.log('ok big pictures');
 
 // Prisma: a tap on a colour shows that colour alone, and its count falls with a mark.
 await page.evaluate(() => { blocks.choose('prisma', 'miner'); blocks.start(true); }); await page.waitForTimeout(400); await page.touchscreen.tap(195, 420); await page.waitForTimeout(400); await settle(page);

@@ -1,16 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SITES, LEVELS, rockOf } from '../src/sites.js';
+import { PICTURES } from '../src/pictures.js';
+import { Picross } from '../src/picross.js';
 
 const ROCKS = +process.env.ROCKS || 12;
 const starts = (r) => [...Array(r.n).keys()].filter((i) => r.geo.nb[i].length < 6);
 
-for (const site of SITES) for (const level of LEVELS) test(`${site.id} ${level.id}: the hints alone clear every rock, with nothing broken`, () => {
+for (const site of SITES.filter((s) => !s.rows)) for (const level of LEVELS) test(`${site.id} ${level.id}: the hints alone clear every rock, with nothing broken`, () => {
   for (let k = 0; k < ROCKS; k++) {
     const r = rockOf(site, level, k * 101 + 7), s = starts(r), first = s[(k * 37) % s.length];
-    if (!site.rows) r.dig(first);
+    r.dig(first);
     assert.equal(r.broken, 0, 'the first dig is safe');
-    assert.ok(site.rows || r.open[first]); assert.ok(!r.done);
+    assert.ok(r.open[first] && !r.done);
     let moves = 0, marks = 0;
     while (!r.done) {
       const h = r.hint();
@@ -40,7 +42,7 @@ test('any order of play stays fair, also with broken gems and wrong marks', () =
     let a = k * 7919 + 1; const rnd = (n) => (a = (a * 48271) % 2147483647) % n;
     for (let m = 0; m < 6 && !r.done; m++) { const t = [...Array(r.n).keys()].filter((i) => r.geo.nb[i].length < 6); r.dig(t[rnd(t.length)]); }
     let guard = 0;
-    while (!r.done && guard++ < 900) { const h = r.hint(); assert.ok(h, 'seed ' + r.seed); if (h.kind === 'mark') r.toggle(h.cells[0]); else r.dig(h.cells[0]); }
+    while (!r.done && guard++ < 900) { const h = r.hint(); assert.ok(h, 'seed ' + r.seed); for (const c of r.site.rows && h.kind !== 'wrong' ? h.cells : h.cells.slice(0, 1)) if (h.kind === 'mark' || h.kind === 'wrong') r.toggle(c); else r.dig(c); }
     assert.ok(r.done);
   }
 });
@@ -79,12 +81,23 @@ test('Prisma hides as many gems in every colour', () => {
   }
 });
 
-test('Onyx has a number at both ends of every line, true all the way', () => {
-  const r = rockOf(SITES[4], LEVELS[1], 8);
-  assert.ok(r.pieces.every((p) => { const [x, y, z] = r.geo.pos[p.cells[0]]; return r.gem[r.geo.at(3 - x, y, z)]; }), 'the figure has two like halves');
-  solve(r, () => { for (const f of r.facts()) if (f.at >= 0) {
-    assert.ok(f.n > 0, 'an empty line falls out');
-    for (const d of [0, 1]) assert.equal(f.cells.filter((i) => r.outer(i, f.axis * 2 + d)).length, 1);
-    for (const i of f.cells) assert.equal(r.number(i, f.axis), f.n);
-  } });
+test('Onyx: every picture can be found one line at a time, with true numbers and nothing cracked', () => {
+  for (const level of LEVELS) PICTURES[level.id].forEach((p, k) => {
+    const r = rockOf(SITES[4], level, k), at = (x, y, z) => r.gem[r.geo.at(x, y, z)], [w, h, d] = r.geo.size;
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) assert.equal(Array.from({ length: d }, (_, z) => at(x, y, z)).some(Boolean), p.art[h - 1 - y][x] !== '.', p.name + ' looks like its drawing');
+    for (const l of r.lines) { const t = l.cells.map((i) => r.gem[i]).join(''); assert.equal(l.n, t.replaceAll('0', '').length); assert.equal(l.kind, Math.min(3, (t.match(/1+/g) || []).length)); }
+    let guard = 0;
+    while (!r.done) { const t = r.hint(); assert.ok(t && guard++ < 900, p.name); assert.equal(t.clues.length, 1); for (const c of t.cells) if (t.kind === 'mark') { assert.ok(r.gem[c]); r.toggle(c); } else { assert.ok(!r.gem[c]); r.dig(c); } }
+    assert.equal(r.broken, 0);
+  });
+});
+
+test('Onyx: a number digs or marks the rest of its line, and a picture block only cracks', () => {
+  const r = new Picross(SITES[4], LEVELS[0], 0, ''), l = r.lines.find((q) => q.n && q.n < q.cells.length), i = l.cells[0], gems = l.cells.filter((c) => r.gem[c]);
+  assert.deepEqual(r.chord(i, l.axis), []);
+  for (const c of gems) r.toggle(c);
+  assert.equal(r.chord(i, l.axis).filter((e) => e.type === 'open').length, l.cells.length - l.n); assert.ok(gems.every((c) => !r.open[c]));
+  for (const c of gems) r.toggle(c);
+  assert.equal(r.chord(gems[0], l.axis)[0].type, 'marks'); assert.ok(gems.every((c) => r.mark[c]));
+  r.toggle(gems[0]); assert.equal(r.dig(gems[0])[0].type, 'crack'); assert.ok(r.broken === 1 && r.mark[gems[0]] && !r.open[gems[0]]);
 });

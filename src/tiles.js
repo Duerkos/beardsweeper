@@ -52,8 +52,9 @@ export function blockTexture(look, images, colors) {
   return t;
 }
 
-/** The numbers 0 to 26, and FRAME, which goes around one that is pointed at. */
-export const FRAME = 31;
+/** The numbers 0 to 26, FRAME, which goes around one that is pointed at, and the
+ *  signs of a picross number: in two pieces, and in three or more. */
+export const FRAME = 31, RING = 30, BOX = 29;
 const colorOf = (n) => DIGITS[Math.min(n, DIGITS.length - 1)];
 export function digitTexture() {
   const S = 128, c = Object.assign(document.createElement('canvas'), { width: S * 8, height: S * 4 }), g = c.getContext('2d');
@@ -63,6 +64,10 @@ export function digitTexture() {
     g.font = `${n > 9 ? 78 : 104}px Future, sans-serif`; g.strokeText(n, x, y); g.fillStyle = colorOf(n); g.fillText(n, x, y);
   }
   g.strokeStyle = '#fff'; g.lineWidth = 11; g.strokeRect(7 * S + 7, 3 * S + 7, S - 14, S - 14);
+  for (const [color, wide] of [['#090c14', 19], ['#fff', 8]]) {
+    g.strokeStyle = color; g.lineWidth = wide;
+    g.beginPath(); g.arc(6.5 * S, 3.5 * S, S / 2 - 12, 0, 7); g.stroke(); g.strokeRect(5 * S + 13, 3 * S + 13, S - 26, S - 26);
+  }
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;
   return t;
 }

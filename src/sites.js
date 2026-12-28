@@ -1,6 +1,7 @@
 import { Rock } from './rules.js';
 import { Shells } from './shells.js';
-import { Sight, Colors, Rows } from './kinds.js';
+import { Sight, Colors } from './kinds.js';
+import { Picross } from './picross.js';
 
 // The rocks to dig, each a puzzle of its own. size is in blocks; gems is the share of
 // blocks that are gem. kind: the class with its rules. how: what a number means, in
@@ -24,10 +25,10 @@ export const SITES = [
     rule: 'Numbers work as in Riverdale, and every colour hides the same number of gems. Found them all in one colour? The rest of it is safe.',
     how: 'A dug block turns into a number: the gems hidden in all the blocks around it, corners too. The coloured buttons show how many gems each colour still hides. Tap one to see just that colour.', where: 'around it',
     meet: 'Numbers count the gems around them. The buttons above count the gems in each colour.' },
-  { id: 'onyx', name: 'Onyx', tag: 'Picross', gems: 0.52, kind: Rows, rows: true, size: { cadet: [4, 4, 3], miner: [4, 4, 4], foreman: [5, 5, 5] },
-    rule: 'A picross in 3D: each number counts the gems in the whole line of blocks straight behind it. Chip the rest away and uncover the figure.',
-    how: 'A number counts the gems in the whole line of blocks straight behind it, all the way through. Rest a finger on it to light that line. When its gems are marked, a tap on it digs the rest.', where: 'in its line',
-    meet: 'A number counts the gems in the line of blocks straight behind it, all the way through.' },
+  { id: 'onyx', name: 'Onyx', tag: 'Picross 3D', kind: Picross, rows: true, size: { cadet: [5, 5, 3], miner: [10, 10, 4], foreman: [15, 15, 5] },
+    rule: 'A picture hides in the rock. A number counts its blocks in the line behind it: plain is one piece, a circle two pieces, a square three or more. Dig the rest away.',
+    how: 'A number counts the picture blocks in the whole line behind it. <b>Plain:</b> all in one piece. <b>Circle:</b> in two pieces. <b>Square:</b> in three or more.</p><p>Hold a block to mark it, and slide to mark more. Tap a number when its blocks are all marked to dig the rest of the line, or when only its blocks are left to mark them all.', where: 'in its line',
+    meet: 'A number counts the picture blocks in the line straight behind it, all the way through.' },
 ];
 export const rockOf = (site, ...a) => new site.kind(site, ...a);
 // gems: more or fewer of them. think: may a move need two numbers together?

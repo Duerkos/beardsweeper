@@ -2,6 +2,7 @@
 import { SITES, LEVELS, rockOf } from './sites.js';
 import { View } from './view.js';
 import { LOOKS, HUES, RUBY } from './look.js';
+import { PICTURES } from './pictures.js';
 import { cubeIcon, rubyIcon } from './tiles.js';
 import { TALK, ICE } from './chatter.js';
 import { wake, setSound, play, crumble } from './audio.js';
@@ -24,7 +25,10 @@ try {
   saved = { ...saved, ...JSON.parse(localStorage.getItem(KEY)), ...old };
   // Three rocks became other puzzles: their old stars and digs do not count.
   if (old) { const same = (k) => /^(riverdale|ferrox)/.test(k); saved.best = Object.fromEntries(Object.entries(saved.best).filter(([k]) => same(k))); if (saved.run && !same(saved.run.site)) saved.run = null; }
+  // Onyx got pictures.
+  if (!saved.pictures) { saved.pictures = {}; for (const l of ['cadet', 'miner', 'foreman']) delete saved.best['onyx' + l]; if (saved.run?.site === 'onyx') saved.run = null; }
 } catch { /* a private window */ }
+saved.pictures ||= {};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* the same */ } };
 /** The dig that is going on, so that a closed page loses nothing. */
 function keep() {
@@ -71,12 +75,19 @@ function choose(s) {
   $('p-name').textContent = s.name; $('p-tag').textContent = s.tag; $('p-rule').textContent = s.rule;
   $('p-stars').innerHTML = stars(best ? best.stars : 0);
   $('p-info').textContent = best ? 'Best ' + clock(best.time) : `${rock.n} blocks`;
+  if (s.rows) $('p-info').textContent = `${rock.geo.size.join(' x ')}, ${found().length} of ${PICTURES[level.id].length} found`;
   $('go').textContent = kept() ? 'Keep digging' : 'Dig';
   $('rocks').innerHTML = SITES.map((q) => `<button data-id="${q.id}" class="${q === s ? 'on' : ''}" aria-label="${q.name}"><img src="${icons[q.id]}" alt=""></button>`).join('');
   $('levels').innerHTML = LEVELS.map((l) => `<button data-id="${l.id}" class="${l === level ? 'on' : ''}">${l.name}</button>`).join('');
   layout();
 }
 const icons = {};
+/** The pictures found at this level, and a seed for one that is not, if there is any. */
+const found = () => saved.pictures[level.id] || [];
+function pictureSeed() {
+  const all = PICTURES[level.id].map((_, k) => k), other = all.filter((k) => k !== rock?.which || !rock.picture), left = other.filter((k) => !found().includes(k));
+  return pickOne(left.length ? left : other);
+}
 
 /** A panel over the rock. buttons: [text, what it does, quiet]. */
 function panel(title, body, buttons) {
@@ -92,7 +103,7 @@ function panel(title, body, buttons) {
 
 const HOW = () => `<p><b>Tap</b> a block to dig, <b>hold</b> it to mark it as a gem. <b>Drag</b> to turn the rock, pinch to zoom.</p>
 <p>${site.how}${site.rows ? '' : ' Tap a number to see just the blocks it counts. When its gems are marked, a tap digs the rest.'}</p>
-<p>${site.flat ? 'When every safe block is open, the gems come loose with the shell' : site.rows ? 'When all the rock is gone, the whole figure comes loose' : 'A gem comes loose when all the rock at its sides is dug'}. Hit it before that and it breaks.</p>`;
+<p>${site.rows ? 'When all the rock around the picture is gone, you have found it. A picture block that you dig cracks.' : (site.flat ? 'When every safe block is open, the gems come loose with the shell' : 'A gem comes loose when all the rock at its sides is dug') + '. Hit it before that and it breaks.'}</p>`;
 
 function menu() {
   if (!game || game.over) return;
@@ -107,25 +118,27 @@ function start(fresh) {
   const run = !fresh && kept() ? saved.run : null;
   $('pick').hidden = $('panel').hidden = $('bubble').hidden = true; $('hud').hidden = $('tools').hidden = false; $('slice').hidden = !!site.flat; // Nothing to look into on a rock with surface numbers.
   game = { time: 0, helped: 0, free: false, over: false, paused: false, busy: 0, tool: 'dig', talk: 18, bubble: 0, lesson: 0, shown: 0, meet: false };
-  rock = rockOf(site, level, run ? run.rock.seed : (Math.random() * 2 ** 32) >>> 0);
+  rock = rockOf(site, level, run ? run.rock.seed : site.rows ? pictureSeed() : (Math.random() * 2 ** 32) >>> 0);
   if (run && rock.load(run.rock)) Object.assign(game, { time: run.time, helped: run.helped, free: run.free }); else saved.run = null;
   game.shown = rock.saved;
-  view.show(rock); view.yaw = -0.62; view.pitch = 0.5; view.idleSpin = 0; view.spin.set(0, 0); view.target = null;
+  view.show(rock); view.yaw = site.rows ? -0.42 : -0.62; view.pitch = site.rows ? 0.36 : 0.5; view.idleSpin = 0; view.spin.set(0, 0); view.target = null;
   view.dwarf.visible = view.perch.visible = true; view.dwarf.cheer = 0;
   $('name').textContent = site.name; $('gemicon').style.color = RUBY; $('colors').hidden = !rock.color;
   setTool('dig'); layout(); hud();
   if (run) say('');
   else if (!saved.met) {
     saved.met = true; save(); game.paused = true;
-    panel('First dig?', '<p>There are gems in this rock. Free them without breaking them.</p><p>The first moves can be shown to you.</p>', [
+    panel('First dig?', `<p>${site.rows ? 'There is a picture in this rock. Dig away all that is not part of it.' : 'There are gems in this rock. Free them without breaking them.'}</p><p>The first moves can be shown to you.</p>`, [
       ['Show me', () => { game.paused = false; game.lesson = LESSON; say(START[+!!site.rows][0]); if (site.rows) { game.meet = true; meet(1); } }],
       ['I know my mines', () => { game.paused = false; say(START[+!!site.rows][1]); }, true]]);
   } else say(START[+!!site.rows][1]);
 }
-const START = [['Tap any block. The first dig is always safe.', 'Dig anywhere. The first dig is safe.'], ['All the numbers are here from the start.', 'Each number counts the gems in the line behind it.']];
+const START = [['Tap any block. The first dig is always safe.', 'Dig anywhere. The first dig is safe.'], ['All the numbers are here from the start.', 'Each number counts the picture blocks in the line behind it.']];
 
 function hud() {
-  $('gems').textContent = rock.dug ? `${game.shown}/${rock.pieces.length}` : '?';
+  $('gemicon').style.display = site.rows ? 'none' : '';
+  if (site.rows) { const all = rock.n - rock.pieces[0].cells.length; $('gems').textContent = Math.floor((all - rock.rockLeft) / all * 100) + '%'; }
+  else $('gems').textContent = rock.dug ? `${game.shown}/${rock.pieces.length}` : '?';
   if (rock.color) HUES.forEach((h, k) => { // Changed in place: a finger may be on one.
     const b = $('colors').children[k], n = rock.dug ? Math.max(0, rock.ofColor(k).reduce((s, i) => s + rock.gem[i] - rock.mark[i], 0)) : rock.per;
     b.textContent = n; b.classList.toggle('on', view.focus === -2 - k); b.classList.toggle('full', !n);
@@ -150,11 +163,11 @@ function tap(at) {
   if (at.hole >= 0 && site.flat) return number(at.hole, at.axis);
   if (cell < 0) return look(-1);
   if (game.tool === 'mark') return mark(cell);
-  if (rock.mark[cell]) { say('Marked as a gem. Hold it to take the mark off.'); return; }
-  if (at.hole >= 0) { // A picross number whose gems are marked digs the rest of its line.
+  if (at.hole >= 0) { // A picross number: the rest of its line, if its blocks are clear.
     const ev = rock.chord(at.hole, at.axis);
     if (ev.length) { clearHint(); say(''); view.send(cell, face); view.dirty = true; return act(ev); }
   }
+  if (rock.mark[cell]) { say(site.rows ? 'Marked as picture. Hold it to take the mark off.' : 'Marked as a gem. Hold it to take the mark off.'); return; }
   clearHint(); say('');
   const first = !rock.dug, ev = rock.dig(cell);
   view.send(cell, face); view.dirty = true;
@@ -191,16 +204,18 @@ function tell(at = view.focus, axis = -1) {
 }
 
 function act(ev, first) {
-  const look = LOOKS[site.id], hit = ev.find((e) => e.type === 'break'), g = game, pace = 0.075, opens = ev.filter((e) => e.type === 'open').length;
+  const look = LOOKS[site.id], hit = ev.find((e) => e.type === 'break' || e.type === 'crack'), g = game, pace = 0.075, opens = ev.filter((e) => e.type === 'open').length;
   let k = 0, last = 0, note = 0;
   for (const e of ev) {
-    const t = Math.min(e.step, 30) * pace + (e.type === 'loose' ? 0.05 + (site.rows ? 1.5 + note * 0.03 : 0) : 0); // A finished figure stands for a moment. last = Math.max(last, t);
+    const t = Math.min(e.step, 30) * pace + (e.type === 'loose' ? 0.05 : 0); last = Math.max(last, t);
     if (e.type === 'open') {
       const n = k++;
       view.remove(e.cell, t, () => { view.burst(e.cell, look.dust, opens > 14 ? 4 : 9, site.flat ? 0.7 : 1); }, site.flat);
       if (n < 10) crumble(t, n ? 0.45 : 1);
     }
     else if (e.type === 'break') for (const c of e.cells) view.remove(c, 0, () => { view.burst(c, [RUBY, '#ffffff', RUBY], 14, 1.4); }, site.flat);
+    else if (e.type === 'crack') view.burst(e.cell, [RUBY, '#ffffff', RUBY], 14, 1.2);
+    else if (e.type === 'marks') play('flag', 1.2);
     else if (e.type === 'peel') { e.cells.forEach((c, j) => view.remove(c, t + 0.1, () => { if (j % 3 === 0) view.burst(c, look.dust, 5, 1.2); })); setTimeout(() => { if (game === g) { play('rumble', 1.4, 0, 0.6); crumble(); } }, t * 1000 + 100); }
     else if (e.type === 'loose') {
       const at = $('count').getBoundingClientRect(), goal = { x: at.left + 22, y: at.top + 22 }, up = 0.8 * 2 ** (note++ % 12 / 12);
@@ -213,10 +228,11 @@ function act(ev, first) {
   if (hit) {
     play('gas', 1.5, 0, 0.6); play('flag', 0.5); navigator.vibrate?.(80);
     $('flash').animate([{ background: '#fff', opacity: 0.4 }, { background: '#fff', opacity: 0 }], 450);
-    say(site.rows ? 'That was a gem of the figure, and it broke.' : 'That was a gem, and it broke. Dig the rock around it first.');
+    say(site.rows ? 'That block is part of the picture. It cracked, and is marked now.' : 'That was a gem, and it broke. Dig the rock around it first.');
   } else if (site.id === 'glacia' && !g.ice && Math.random() < 0.2) { g.ice = 1; bubble(pickOne(ICE)); }
   if (ev.some((e) => e.type === 'peel') && !rock.done) say('The shell is off. On to the next cube!');
-  if (view.focus >= 0) { if (rock.number(view.focus) && !rock.done) { if (!hit) tell(); } else view.setFocus(-1); }
+  if (site.rows) { if (view.focus >= 0 && (rock.done || !view.axisLeft())) view.setFocus(-1); }
+  else if (view.focus >= 0) { if (rock.number(view.focus) && !rock.done) { if (!hit) tell(); } else view.setFocus(-1); }
   else if (view.focus < -1) { if (rock.done || !rock.ofColor(-2 - view.focus).length) view.setFocus(-1); }
   hud(); keep();
   if (rock.done) return finish(last);
@@ -246,7 +262,8 @@ function mark(i) {
   const on = rock.toggle(i);
   if (on === null) return;
   play('flag', on ? 1 : 0.75); navigator.vibrate?.(15);
-  clearHint(); if (view.focus >= 0) tell(); else say('');
+  clearHint();
+  if (site.rows) { say(''); if (view.focus >= 0 && !view.axisLeft()) view.setFocus(-1); } else if (view.focus >= 0) tell(); else say('');
   view.dirty = true; hud(); keep(); lesson(0.4);
 }
 
@@ -266,6 +283,7 @@ function hint(free) {
   if (!free) { game.helped++; keep(); }
   game.meet = false;
   const one = h.cells.length === 1, c = h.clues[0], n = c ? c.n : 0, it = one ? 'it' : 'them';
+  const form = n === 1 ? `This 1` : `This ${n} is ${['', 'in one piece', 'in two pieces', 'in three or more pieces'][h.pieces]}`;
   const hue = HUES[h.color]?.name, both = h.color === undefined ? 'These numbers together say' : `These numbers and the count of ${hue} say`;
   const dig = `<b class="dig">${rock.color ? 'glowing' : 'green'}</b> ${one ? 'block is' : 'blocks are'}`, gem = `<b class="flag">${rock.color ? 'glowing' : 'orange'}</b>`, hold = `<b class="flag">Hold ${it} to mark ${it}.</b>`;
   say({
@@ -276,17 +294,38 @@ function hint(free) {
     'total mark': `All that is left is gem. ${hold}`,
     'color dig': `Every gem in ${hue} is found, so the ${dig} safe. Dig ${it}.`,
     'color mark': `All that is left of ${hue} is gem. ${hold}`,
+    'line dig': n === 0 ? `This line has no picture blocks. Dig the ${dig.replace(/ (is|are)$/, '')}.` : h.full ? `This ${n} has all its blocks, so the ${dig} not picture. Dig ${it}.` : `${form}, so it can not reach the ${dig.replace(/ (is|are)$/, '')}. Dig ${it}.`,
+    'line mark': `${form}. However it fits, the ${gem} ${one ? 'block is' : 'blocks are'} in it. ${hold}`,
     'think dig': `${both} the ${dig} safe. Dig ${it}.`,
     'think mark': `${both} the ${gem} block is a gem. ${hold}`,
   }[h.why === 'wrong' ? 'wrong' : h.why + ' ' + h.kind]);
   for (const i of h.cells) view.glow.set(i, h.kind === 'dig' ? GREEN : ORANGE);
   for (const f of h.clues) view.framed.add(f.at + ':' + f.axis);
   // One number: show it with just its blocks. More: show them in the whole rock.
-  view.setFocus(h.why === 'color' ? -2 - h.color : h.why === 'sum' && !site.flat ? c.at : -1, h.why === 'sum' && site.rows ? c.axis : undefined); hud();
+  view.setFocus(h.why === 'color' ? -2 - h.color : h.why === 'line' || (h.why === 'sum' && !site.flat) ? c.at : -1, h.why === 'line' ? c.axis : undefined); hud();
   view.dirty = true; view.reveal(h.cells, h.clues);
 }
 
 // --- The end -------------------------------------------------------------------------
+
+/** Keeps the result, and gives the stars and the lines for the panel. */
+function score(g) {
+  const count = g.free ? 0 : 1 + (rock.broken ? 0 : 1) + (g.helped ? 0 : 1), key = site.id + level.id, old = saved.best[key], record = old && g.time < old.time;
+  if (!g.free) { saved.best[key] = { stars: Math.max(count, old?.stars || 0), time: Math.min(g.time, old?.time ?? Infinity) }; save(); }
+  const row = (yes, a, b) => `<div class="score ${yes ? '' : 'no'}"><span>${a}</span><span>${b}</span></div>`;
+  return { count, rows: (site.rows ? row(true, 'Pictures', `${found().length} of ${PICTURES[level.id].length}`) : row(true, 'Gems', `${rock.saved} of ${rock.pieces.length}`)) + row(true, 'Time', clock(g.time) + (record ? ', a record' : ''))
+    + row(!rock.broken, 'None broken', rock.broken ? rock.broken + (site.rows ? ' cracked' : ' broke') : 'Yes') + row(!g.helped, 'No hints', g.helped ? g.helped + ' used' : 'Yes') };
+}
+/** A picture is found: it turns to the front in its colours. */
+async function picture(g) {
+  const { name } = rock.picture;
+  saved.pictures[level.id] = [...new Set([...found(), rock.which])]; save();
+  play('win'); play('chain', 1.2); view.dwarf.cheer = 1; view.zoom = 1; view.pan.set(0, 0); view.face(); view.idleSpin = 0.25; say(`<b class="flag">${name}!</b>`);
+  await wait(4);
+  if (game !== g) return;
+  const { count, rows } = score(g), harder = LEVELS[LEVELS.indexOf(level) + 1];
+  panel(name, stars(count) + rows, [['Next picture', () => start(true)], ...(harder ? [[`Bigger, as ${harder.name}`, () => { level = harder; saved.level = level.id; save(); start(true); }, true]] : []), ['Rocks', showPick, true]]);
+}
 
 async function finish(after) {
   const g = game; g.over = true; saved.run = null; save(); clearHint();
@@ -294,17 +333,15 @@ async function finish(after) {
   await wait(after + 1.5);
   if (game !== g) return;
   $('slice').hidden = true;
+  if (site.rows) return picture(g);
   play('win'); play('rumble', 1.3, 0, 0.5); view.dwarf.cheer = 1; view.idleSpin = 0; view.zoom = 1;
   view.showHaul(rock.pieces.filter((p) => p.state === 'saved')); say('ROCK AND STONE!');
   await wait(2.2);
   if (game !== g) return;
-  const count = g.free ? 0 : 1 + (rock.broken ? 0 : 1) + (g.helped ? 0 : 1), key = site.id + level.id, old = saved.best[key], record = old && g.time < old.time;
-  if (!g.free) { saved.best[key] = { stars: Math.max(count, old?.stars || 0), time: Math.min(g.time, old?.time ?? Infinity) }; save(); }
-  const row = (yes, a, b) => `<div class="score ${yes ? '' : 'no'}"><span>${a}</span><span>${b}</span></div>`;
+  const { count, rows } = score(g);
   const next = SITES[(SITES.indexOf(site) + 1) % SITES.length], harder = LEVELS[LEVELS.indexOf(level) + 1];
   say('');
-  panel(rock.broken ? 'Dug out' : 'Every gem whole', stars(count) + row(true, 'Gems', `${rock.saved} of ${rock.pieces.length}`) + row(true, 'Time', clock(g.time) + (record ? ', a record' : ''))
-    + row(!rock.broken, 'None broken', rock.broken ? rock.broken + ' broke' : 'Yes') + row(!g.helped, 'No hints', g.helped ? g.helped + ' used' : 'Yes'),
+  panel(rock.broken ? 'Dug out' : 'Every gem whole', stars(count) + rows,
   [['Next: ' + next.name, () => { site = next; showPick(); }], ...(harder ? [[`Again, as ${harder.name}`, () => { level = harder; saved.level = level.id; save(); start(true); }, true]] : [['Again', () => start(true), true]]), ['Rocks', showPick, true]]);
 }
 
@@ -312,7 +349,7 @@ async function lose() {
   const g = game; g.paused = true; play('hot');
   await wait(1);
   if (game !== g) return;
-  panel('Three gems broke', '<p>This rock gives no more stars. You can still dig out the rest.</p>', [['Start again', () => start(true)], ['Dig on', () => { g.free = true; g.paused = false; say(''); keep(); }, true], ['Rocks', () => { g.free = true; showPick(); }, true]]);
+  panel(site.rows ? 'Three cracks' : 'Three gems broke', '<p>This rock gives no more stars. You can still dig out the rest.</p>', [['Start again', () => start(true)], ['Dig on', () => { g.free = true; g.paused = false; say(''); keep(); }, true], ['Rocks', () => { g.free = true; showPick(); }, true]]);
 }
 
 // --- Touch: tap digs, hold marks, drag turns, two fingers zoom and move ------------------
@@ -346,6 +383,7 @@ function move(e) {
   const dx = e.clientX - f.x, dy = e.clientY - f.y;
   f.x = e.clientX; f.y = e.clientY;
   if (fingers.size > 1) { const m = middle(); zoom(m.d / pinch.d); view.pan.x += m.x - pinch.x; view.pan.y += m.y - pinch.y; pinch = m; return; }
+  if (press?.paint !== undefined) { const i = view.pick(e.clientX, e.clientY).cell; if (i >= 0 && rock.mark[i] !== press.paint) mark(i); return; } // Slides on after a hold.
   if (!press || press.done) return;
   if (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) > WOBBLE) { press.moved = true; setPressed(NOWHERE); }
   if (press.moved) { view.drag(dx, dy); press.last = performance.now(); }
@@ -359,13 +397,13 @@ function up(e) {
   if (p.moved) { if (performance.now() - p.last > 70) view.spin.set(0, 0); return; }
   if (p.right) mark(p.at.cell); else tap(p.at);
 }
-const zoom = (k) => { view.zoom = Math.max(1, Math.min(3, view.zoom * k)); };
+const zoom = (k) => { view.zoom = Math.max(1, Math.min(site.rows ? 5 : 3, view.zoom * k)); };
 function holding() {
   if (!press || press.moved || press.done || press.right || !playing()) return;
   if (performance.now() - press.t > 110) setPressed(press.at, true);
   if (performance.now() - press.t < HOLD * 1000) return;
   press.done = true; setPressed(NOWHERE);
-  if (press.at.cell >= 0) mark(press.at.cell); else if (press.at.num >= 0) number(press.at.num);
+  if (press.at.cell >= 0) { mark(press.at.cell); if (site.rows) press.paint = rock.mark[press.at.cell]; } else if (press.at.num >= 0) number(press.at.num);
 }
 
 // The slider that takes layers off.

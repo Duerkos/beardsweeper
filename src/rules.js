@@ -33,7 +33,7 @@ function shape(size) {
     }
   });
   // The blocks in line with each one, along each axis, all the way through.
-  const line = pos.map((p, i) => [0, 1, 2].map((axis) => pos.flatMap((q, j) => (j !== i && q.every((v, k) => k === axis || v === p[k]) ? [j] : []))));
+  const line = pos.map((p, i) => [0, 1, 2].map((axis) => Array.from({ length: size[axis] }, (_, k) => at(...p.map((v, q) => (q === axis ? k : v)))).filter((j) => j !== i)));
   return { size, pos, at, side, ring, flat, line, nb: side.map((s) => s.filter((i) => i >= 0)), n: pos.length };
 }
 
@@ -145,7 +145,7 @@ export class Rock {
 
   _place(first, rnd, less) {
     const free = new Uint8Array(this.n).fill(1);
-    if (first >= 0) for (const i of [first, ...this.around(first)]) free[i] = 0;
+    for (const i of [first, ...this.around(first)]) free[i] = 0;
     this._set(this._choose(free, rnd, less).map((i) => ({ cells: [i] })));
   }
   /** Where the gems go, out of the free blocks. */
@@ -162,8 +162,8 @@ export class Rock {
   _trial(first) {
     const r = this._copy(), val = new Uint8Array(this.n);
     r.open.fill(0); r.saved = r.broken = 0; r.dug = true;
-    if (first >= 0) r.dig(first); else r._settle([], 0);
-    let digs = first < 0 ? 0 : 1, thinks = 0;
+    r.dig(first);
+    let digs = 1, thinks = 0;
     const opens = r.open.reduce((a, b) => a + b, 0);
     while (!r.cleared) {
       const facts = r.facts();

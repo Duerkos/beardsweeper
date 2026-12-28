@@ -8,9 +8,9 @@ const starts = (r) => [...Array(r.n).keys()].filter((i) => r.geo.nb[i].length < 
 for (const site of SITES) for (const level of LEVELS) test(`${site.id} ${level.id}: the hints alone clear every rock, with nothing broken`, () => {
   for (let k = 0; k < ROCKS; k++) {
     const r = rockOf(site, level, k * 101 + 7), s = starts(r), first = s[(k * 37) % s.length];
-    r.dig(first);
+    if (!site.rows) r.dig(first);
     assert.equal(r.broken, 0, 'the first dig is safe');
-    assert.ok(r.open[first] && !r.done);
+    assert.ok(site.rows || r.open[first]); assert.ok(!r.done);
     let moves = 0, marks = 0;
     while (!r.done) {
       const h = r.hint();
@@ -24,18 +24,7 @@ for (const site of SITES) for (const level of LEVELS) test(`${site.id} ${level.i
   }
 });
 
-test('pieces have their shape and never touch', () => {
-  for (const site of SITES.filter((s) => s.piece)) {
-    const r = rockOf(site, LEVELS[1], 3); r.dig(starts(r)[0]);
-    const fresh = rockOf(site, LEVELS[1], 3); fresh.dig(starts(fresh)[0]);
-    for (const p of r.pieces) {
-      assert.equal(p.cells.length, { pair: 2, bar: 3, giant: 8 }[site.piece]);
-      for (const i of p.cells) for (const j of r.geo.nb[i]) if (r.gem[j]) assert.equal(r.piece[i], r.piece[j]);
-    }
-  }
-});
-
-test('a gem breaks when hit early, whole, and comes loose with no rock on it', () => {
+test('a gem breaks when hit early, and comes loose with no rock on it', () => {
   const r = rockOf(SITES[1], LEVELS[1], 9); r.dig(starts(r)[0]);
   const p = r.pieces.findIndex((q) => !q.state && q.cells.some((i) => !r.open[i]));
   const ev = r.dig(r.pieces[p].cells.find((i) => !r.open[i]));
@@ -72,4 +61,30 @@ test('surface numbers: each side is a normal board, and a solved shell shows the
   let guard = 0, seen = new Set();
   while (!r.done && guard++ < 500) { seen.add(r.now); const h = r.hint(); if (h.kind === 'mark') r.toggle(h.cells[0]); else r.dig(h.cells[0]); }
   assert.ok(r.done && seen.size >= 1); assert.equal(r.now, r.core); assert.equal(r.pieces.at(-1).state, 'saved');
+});
+
+const solve = (r, look) => { let g = 0; while (!r.done && g++ < 900) { look?.(r); const h = r.hint(); if (h.kind === 'mark') r.toggle(h.cells[0]); else r.dig(h.cells[0]); } assert.ok(r.done); };
+
+test('Glacia counts in straight lines only', () => {
+  const r = rockOf(SITES[1], LEVELS[1], 5), mid = r.geo.at(2, 2, 2);
+  assert.equal(r.around(mid).length, 12);
+  assert.ok(r.around(mid).every((j) => r.geo.pos[j].filter((v) => v === 2).length === 2));
+});
+
+test('Prisma hides as many gems in every colour', () => {
+  for (const [k, level] of LEVELS.entries()) {
+    const r = rockOf(SITES[3], level, 40 + k), per = SITES[3].per[level.id]; r.dig(starts(r)[3]);
+    for (let c = 0; c < 6; c++) assert.equal(r.pieces.filter((p) => r.color[p.cells[0]] === c).length, per);
+    assert.deepEqual(rockOf(SITES[3], level, 40 + k).color, r.color);
+  }
+});
+
+test('Onyx has a number at both ends of every line, true all the way', () => {
+  const r = rockOf(SITES[4], LEVELS[1], 8);
+  assert.ok(r.pieces.every((p) => { const [x, y, z] = r.geo.pos[p.cells[0]]; return r.gem[r.geo.at(3 - x, y, z)]; }), 'the figure has two like halves');
+  solve(r, () => { for (const f of r.facts()) if (f.at >= 0) {
+    assert.ok(f.n > 0, 'an empty line falls out');
+    for (const d of [0, 1]) assert.equal(f.cells.filter((i) => r.outer(i, f.axis * 2 + d)).length, 1);
+    for (const i of f.cells) assert.equal(r.number(i, f.axis), f.n);
+  } });
 });

@@ -6,17 +6,18 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 - **Tap** a block to dig, **hold** it (or right-click) to mark it as a gem, **drag** to turn the rock, **pinch** or scroll to zoom.
 - A dug block leaves a **number** that always faces you: the gem blocks hidden in the 26 blocks around it, corners too, as in minesweeper. A 0 opens all of them.
 - **Tap a number** to see just the blocks it counts, and tap outside to go back. When all its gems are marked, a tap digs the rest.
+- A marked block turns completely **ruby red**, and nothing else in the game is red.
 - Dig the rock at all sides of a gem and it **comes loose** by itself. Hit it before that and it **breaks**. Freed gems lower the numbers around them, and a number that reaches 0 opens all around it, so one gem can set off a chain.
 - **LOOK IN** takes layers off the side you see, to read what is inside. **HINT** shows a move that the numbers prove, and why.
 - Three stars: free the gems, break none, use no hint. After three broken gems you can dig on, without stars.
 
 | Rock | Its rule |
 |---|---|
-| Riverdale | Loose gems of one block |
-| Glacia | Long gems of two blocks that never touch each other |
+| Riverdale | The classic: a number counts the gems in the 26 blocks around it |
+| Glacia | Straight lines: a number counts the gems along the six straight lines from it, all the way through the ice |
 | Ferrox | Surface numbers: every side of the cube is a normal minesweeper board, and a number counts the 8 blocks around it on that side. Open all the safe blocks and the shell comes off, with the next cube under it |
-| Prisma | Giant gems of 2 by 2 by 2 blocks |
-| Onyx | Gems of three blocks in a row, in a big rock |
+| Prisma | Colour count: the classic numbers, and each of the six colours hides the same number of gems. The coloured buttons count them, and show one colour alone |
+| Onyx | A small picross in 3D: the numbers are on the outside from the start, and each counts the gems in the line of blocks behind it. The gems make a figure, the same left and right |
 
 Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** every shell of Ferrox starts with an opening made for you. A dig is kept when the page closes.
 
@@ -30,7 +31,7 @@ npm test            # the rules: the hints alone clear every kind of rock
 npm run play-test   # plays the built game by touch in Edge, pictures in shots/
 node tools/stats.mjs 30   # how long and how hard the rocks are, for tuning
 ```
-- `src/rules.js` the rules, the fair rocks and the hints (no screen), `src/shells.js` the rock with surface numbers, `src/sites.js` the rocks and levels.
+- `src/rules.js` the rules, the fair rocks and the hints (no screen), `src/shells.js` Ferrox, `src/kinds.js` Glacia, Prisma and Onyx, `src/sites.js` the rocks and levels.
 - `src/view.js` the 3D, `src/tiles.js` the block pictures, `src/dwarf.js` the dwarf out of boxes, `src/main.js` the screens and touch, `src/chatter.js` the dwarf's lines.
 
 ## Credits

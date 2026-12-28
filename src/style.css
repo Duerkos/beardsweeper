@@ -18,7 +18,10 @@ button:focus-visible,
 .stat { padding: 0 9px; gap: 5px; font-size: 17px; } .stat img { width: 24px; height: 24px; }
 #clock { min-width: 44px; text-align: center; }
 .broken { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 7px; font-size: 13px; color: var(--soft); }
-#broken { display: flex; gap: 4px; } #broken svg { width: 20px; height: 20px; color: #3b4665; } #broken svg.on { color: #ff5a4a; }
+#broken { display: flex; gap: 4px; } #broken svg { width: 20px; height: 20px; color: #3b4665; } #broken svg.on { color: #fff; }
+#colors { display: flex; justify-content: center; gap: 6px; margin-top: 7px; }
+#colors button { pointer-events: auto; flex: 1; max-width: 52px; height: 40px; border-radius: 8px; border: 3px solid var(--ink); background: var(--c); color: #fff; font-size: 19px; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
+#colors button.full { opacity: .4; } #colors button.on { border-color: #fff; }
 #gemicon { width: 24px; height: 24px; }
 #count.got { animation: got .3s; } @keyframes got { 40% { background: #33507a; border-color: var(--cyan); } }
 #slice { position: fixed; width: 48px; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px; touch-action: none; cursor: grab; font-size: 13px; line-height: 14px; color: var(--soft); text-align: center; text-shadow: 0 0 4px var(--ink), 0 0 4px var(--ink); }
@@ -31,6 +34,7 @@ button:focus-visible,
 #say { min-height: 44px; margin-top: 6px; font-size: 16px; line-height: 21px; text-align: center; text-shadow: 0 0 4px #0b0e16, 0 1px 3px #0b0e16, 0 0 8px #0b0e16; display: flex; align-items: center; justify-content: center; }
 #say span:not(:empty) { background: rgba(11, 14, 22, .55); border-radius: 8px; padding: 3px 10px; } #say b { font-weight: normal; } #say .dig { color: #8dff7a; } #say .flag { color: #ffb347; }
 
+#mode.on img { width: 32px; height: 32px; image-rendering: pixelated; border-radius: 4px; }
 #tools { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 8px 10px 14px; }
 .tool { position: relative; height: 64px; background: var(--navy); border: 2px solid var(--line); border-radius: 10px; display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 18px; box-shadow: inset 0 -5px 0 #0f1525; }
 .tool img { width: 42px; height: 42px; pointer-events: none; }

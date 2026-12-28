@@ -27,7 +27,7 @@ async function open(width, height, scale = 2) {
       const at = await page.evaluate((i) => { const s = blocks.view.spot(i), f = blocks.view.free; return s && s.y > f.y && s.y < f.y + f.h && [-3, 3].every((d) => document.elementFromPoint(s.x + d, s.y + d)?.id === 'stage') ? s : null; }, cell);
       if (at) return at;
       // Buried: a tap on a number near it leaves only the blocks around that number.
-      await page.evaluate(([i, k]) => { const r = blocks.rock, v = blocks.view, near = r.site.flat ? [] : r.geo.ring[i].filter((j) => r.open[j] && r.number(j)); v.setFocus(k > 0 && near.length ? near[k % near.length] : -1); v.reveal([i], []); }, [cell, k]); await page.waitForFunction(() => !blocks.view.target); await page.waitForTimeout(60);
+      await page.evaluate(([i, k]) => { const r = blocks.rock, v = blocks.view, near = [...r.open.keys()].filter((j) => r.open[j] && !r.site.flat && !r.site.rows && r.number(j) && r.around(j).includes(i)); v.setFocus(k > 0 && near.length ? near[k % near.length] : -1); v.reveal([i], []); }, [cell, k]); await page.waitForFunction(() => !blocks.view.target); await page.waitForTimeout(60);
     }
     throw new Error('could not reach block ' + cell);
   };
@@ -43,18 +43,19 @@ async function play(t, id, level = 'miner') {
   await page.waitForTimeout(250); await t.shot(`menu-${id}`);
   await page.tap('#go');
   if (await page.locator('#panel').isVisible()) await page.locator('#t-buttons button').nth(1).tap();
-  const first = await page.evaluate(() => { const f = blocks.view.free; for (let k = 0; k < 60; k++) { const x = f.x + f.w / 2 + k * 2, y = f.y + f.h / 2, at = blocks.view.pick(x, y); if (at.cell >= 0) return [x, y]; } });
-  await page.waitForTimeout(400); await page.touchscreen.tap(...first); await page.waitForTimeout(200); await settle(page);
+  if (id === 'onyx') await t.shot('onyx-start');
+  const first = id === 'onyx' ? null : await page.evaluate(() => { const f = blocks.view.free; for (let k = 0; k < 60; k++) { const x = f.x + f.w / 2 + k * 2, y = f.y + f.h / 2, at = blocks.view.pick(x, y); if (at.cell >= 0) return [x, y]; } });
+  await page.waitForTimeout(400); if (first) await page.touchscreen.tap(...first); await page.waitForTimeout(200); await settle(page);
   assert.ok((await state(page)).dug, 'the first tap digs');
   await page.waitForTimeout(300); await t.shot(`${id}-0`);
-  let digs = 1, marks = 0, cuts = 0, chords = 0;
+  let digs = first ? 1 : 0, marks = 0, cuts = 0, chords = 0;
   for (;;) {
     if ((await state(page)).over) break;
     // Now and then a tap on a number digs what is left around it.
-    const num = digs % 3 === 0 && await page.evaluate(() => { const r = blocks.rock, v = blocks.view; if (r.site.flat) {
+    const num = digs % 3 === 0 && await page.evaluate(() => { const r = blocks.rock, v = blocks.view; if (r.site.flat || r.site.rows) {
       const f = v.free, open = r.open.reduce((a, b) => a + b, 0);
       for (let y = f.y + 20; y < f.y + f.h - 20; y += 8) for (let x = 10; x < innerWidth - 10; x += 8) {
-        const p = v.pick(x, y); if (!(p.hole >= 0) || document.elementFromPoint(x, y)?.id !== 'stage') continue;
+        const p = v.pick(x, y); if (!(p.hole >= 0) || r.mark[p.hole] || document.elementFromPoint(x, y)?.id !== 'stage') continue;
         const n = r.number(p.hole, p.axis), zone = r.zone(p.hole, p.axis), marks = zone.filter((j) => r.mark[j]).length;
         if (n && marks === n && zone.length > marks) return { x, y, open };
       }
@@ -69,6 +70,7 @@ async function play(t, id, level = 'miner') {
     if (h.kind === 'mark') { await hold(at.x, at.y); marks++; } else { await page.touchscreen.tap(at.x, at.y); digs++; }
     const did = await page.evaluate((c) => ({ open: blocks.rock.open[c], mark: blocks.rock.mark[c], spot: blocks.view.spot(c), say: document.getElementById('say').textContent, turning: !!blocks.view.target, yaw: blocks.view.yaw, spin: blocks.view.spin.length(), wrong: blocks.rock.hint()?.kind, mode: blocks.game.tool }), h.cells[0]);
     assert.ok(h.kind === 'mark' ? did.mark : did.open, `the ${h.kind} of ${h.cells[0]} at ${JSON.stringify(at)} went through: ${JSON.stringify(did)}`);
+    if (id === 'onyx' && (await state(page)).over) { await page.waitForTimeout(900); await t.shot('onyx-figure'); }
     await settle(page);
     if (digs + marks === 24) { await page.waitForTimeout(500); await t.shot(`${id}-1`); await page.evaluate(() => blocks.hint(true)); await page.waitForTimeout(900); await t.shot(`${id}-hint`); }
     assert.ok(digs + marks < 500);
@@ -104,6 +106,14 @@ assert.equal((await state(page)).broken, 4); assert.equal((await state(page)).pa
 const kept = await page.evaluate(() => [...blocks.rock.open].join(''));
 await page.reload(); await page.waitForFunction(() => window.blocks); assert.equal(await page.textContent('#go'), 'Keep digging'); await page.tap('#go');
 assert.equal(await page.evaluate(() => [...blocks.rock.open].join('')), kept); console.log('ok a dig is kept');
+
+// Prisma: a tap on a colour shows that colour alone, and its count falls with a mark.
+await page.evaluate(() => { blocks.choose('prisma', 'miner'); blocks.start(true); }); await page.waitForTimeout(400); await page.touchscreen.tap(195, 420); await page.waitForTimeout(400); await settle(page);
+const hue = await page.evaluate(() => blocks.rock.gem.findIndex((g, i) => g && !blocks.rock.open[i])), k = await page.evaluate((i) => blocks.rock.color[i], hue), button = page.locator('#colors button').nth(k), count = async () => +(await button.textContent());
+const before = await count(); await button.tap(); await page.waitForTimeout(200); await t.shot('one-colour');
+assert.ok(await page.evaluate((k) => { const v = blocks.view, r = blocks.rock; return [...r.open.keys()].every((i) => !!v.drawn(i) === (!r.open[i] && r.color[i] === k)); }, k));
+await button.tap(); assert.equal(await page.evaluate(() => blocks.view.focus), -1);
+at = await t.find(hue); await t.hold(at.x, at.y); assert.equal(await count(), before - 1); console.log('ok colours');
 
 // A drag never digs, a pinch zooms, the slider looks in, the lesson runs.
 await page.evaluate(() => { localStorage.clear(); blocks.game.over = true; }); await page.reload(); await page.waitForFunction(() => window.blocks);

@@ -1,30 +1,35 @@
 import { Rock } from './rules.js';
 import { Shells } from './shells.js';
+import { Sight, Colors, Rows } from './kinds.js';
 
-// The rocks to dig. size is in blocks; gems is the share of blocks that are gem.
-// piece: the shape of every gem. flat: the rock of shells.js, with surface numbers.
-const round = (r) => (x, y, z, [a, b, c]) => {
-  const d = [x - (a - 1) / 2, y - (b - 1) / 2, z - (c - 1) / 2].map(Math.abs);
-  return d[0] + d[1] + d[2] <= (a + b + c - 3) / 2 - r;
-};
+// The rocks to dig, each a puzzle of its own. size is in blocks; gems is the share of
+// blocks that are gem. kind: the class with its rules. how: what a number means, in
+// the help. where: the same in a few words, for the hints. meet: said after the first
+// dig of a lesson.
+const CUBES = { cadet: [4, 4, 4], miner: [5, 5, 5], foreman: [6, 6, 6] };
 export const SITES = [
-  { id: 'riverdale', name: 'Riverdale', tag: 'Loose gems', gems: 0.12,
-    rule: 'Every gem is one block. The classic, in 3D.',
-    size: { cadet: [4, 4, 4], miner: [5, 5, 5], foreman: [6, 6, 6] } },
-  { id: 'glacia', name: 'Glacia', tag: 'Long gems', gems: 0.14, piece: 'pair',
-    rule: 'Every gem is two blocks long, and two gems never touch side by side. Numbers count blocks, so a whole gem is 2.',
-    size: { cadet: [4, 5, 4], miner: [5, 6, 4], foreman: [6, 6, 5] } },
-  { id: 'ferrox', name: 'Ferrox', tag: 'Surface numbers', gems: 0.17, flat: true,
+  { id: 'riverdale', name: 'Riverdale', tag: 'The classic', gems: 0.12, kind: Rock, size: CUBES,
+    rule: 'Minesweeper in 3D: a number counts the gems in all the blocks around it, corners too.',
+    how: 'A dug block turns into a number: the gems hidden in all the blocks around it, corners too.', where: 'around it',
+    meet: 'Every number was a block. It counts the gems in all the blocks around it.' },
+  { id: 'glacia', name: 'Glacia', tag: 'Straight lines', gems: 0.23, kind: Sight, size: CUBES,
+    rule: 'Numbers see through the ice, but only in straight lines: left, right, up, down, front and back, all the way to the edge. Nothing diagonal counts.',
+    how: 'A dug block turns into a number: the gems in the straight lines from it, in all six directions, all the way through the ice.', where: 'in its lines',
+    meet: 'Every number was a block. It counts the gems in straight lines from it, all the way through.' },
+  { id: 'ferrox', name: 'Ferrox', tag: 'Surface numbers', gems: 0.17, kind: Shells, flat: true, size: CUBES,
     rule: 'Every side is a normal minesweeper board: a number counts the 8 blocks around it on that side. Open all the safe blocks and the shell comes off, with the next cube under it.',
-    size: { cadet: [4, 4, 4], miner: [5, 5, 5], foreman: [6, 6, 6] } },
-  { id: 'prisma', name: 'Prisma', tag: 'Giant gems', gems: 0.24, piece: 'giant', keep: round(1),
-    rule: 'Every gem is a giant of 2 by 2 by 2 blocks, and giants never touch side by side. Numbers count blocks, so a whole gem is 8.',
-    size: { cadet: [5, 5, 5], miner: [6, 6, 6], foreman: [7, 6, 7] } },
-  { id: 'onyx', name: 'Onyx', tag: 'Longest gems', gems: 0.15, piece: 'bar',
-    rule: 'A big rock where every gem is three blocks in a row, and two gems never touch side by side. Numbers count blocks.',
-    size: { cadet: [5, 5, 5], miner: [6, 6, 5], foreman: [6, 7, 6] } },
+    how: 'A dug block turns into a number: the gems in the 8 blocks around it on that side.', where: 'around it on that side',
+    meet: 'Each side is a minesweeper board. A number counts the 8 blocks around it there.' },
+  { id: 'prisma', name: 'Prisma', tag: 'Colour count', kind: Colors, per: { cadet: 1, miner: 2, foreman: 4 }, size: CUBES,
+    rule: 'Numbers work as in Riverdale, and every colour hides the same number of gems. Found them all in one colour? The rest of it is safe.',
+    how: 'A dug block turns into a number: the gems hidden in all the blocks around it, corners too. The coloured buttons show how many gems each colour still hides. Tap one to see just that colour.', where: 'around it',
+    meet: 'Numbers count the gems around them. The buttons above count the gems in each colour.' },
+  { id: 'onyx', name: 'Onyx', tag: 'Picross', gems: 0.52, kind: Rows, rows: true, size: { cadet: [4, 4, 3], miner: [4, 4, 4], foreman: [5, 5, 5] },
+    rule: 'A picross in 3D: each number counts the gems in the whole line of blocks straight behind it. Chip the rest away and uncover the figure.',
+    how: 'A number counts the gems in the whole line of blocks straight behind it, all the way through. Rest a finger on it to light that line. When its gems are marked, a tap on it digs the rest.', where: 'in its line',
+    meet: 'A number counts the gems in the line of blocks straight behind it, all the way through.' },
 ];
-export const rockOf = (site, ...a) => new (site.flat ? Shells : Rock)(site, ...a);
+export const rockOf = (site, ...a) => new site.kind(site, ...a);
 // gems: more or fewer of them. think: may a move need two numbers together?
 // hard: how many such moves a rock has at least, and most: at most, as a share of
 // the digs. digs: the least work, and opens: the most that the first dig opens,

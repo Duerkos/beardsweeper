@@ -3,7 +3,7 @@
 //
 // - A dug block turns into a number: the gem blocks hidden in the 26 blocks around
 //   it, corners too. A 0 opens all of them.
-// - One rock has other numbers: see shells.js.
+// - Some rocks have other numbers: see shells.js and kinds.js.
 // - A gem comes loose when no rock touches its sides any more. Hit before that,
 //   it breaks. Numbers count the gems that are still in the rock.
 
@@ -13,14 +13,13 @@ export function random(seed) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
 }
-const shuffle = (a, rnd) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+export const shuffle = (a, rnd) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 /** The blocks and who touches whom. Never changes. */
-function shape(site, size) {
+function shape(size) {
   const [a, b, c] = size, index = new Map(), pos = [];
   const key = (x, y, z) => x + ',' + y + ',' + z;
   for (let y = 0; y < b; y++) for (let z = 0; z < c; z++) for (let x = 0; x < a; x++) {
-    if (site.keep && !site.keep(x, y, z, size)) continue;
     index.set(key(x, y, z), pos.length); pos.push([x, y, z]);
   }
   const at = (x, y, z) => index.get(key(x, y, z)) ?? -1;
@@ -33,39 +32,24 @@ function shape(site, size) {
       ring[i].push(t); [a, b, c].forEach((v, axis) => { if (!v) flat[i][axis].push(t); });
     }
   });
-  return { size, pos, at, side, ring, flat, nb: side.map((s) => s.filter((i) => i >= 0)), n: pos.length };
+  // The blocks in line with each one, along each axis, all the way through.
+  const line = pos.map((p, i) => [0, 1, 2].map((axis) => pos.flatMap((q, j) => (j !== i && q.every((v, k) => k === axis || v === p[k]) ? [j] : []))));
+  return { size, pos, at, side, ring, flat, line, nb: side.map((s) => s.filter((i) => i >= 0)), n: pos.length };
 }
 
 export class Rock {
   constructor(site, level, seed = 1) {
     this.site = site; this.level = level; this.seed = seed;
-    this.geo = shape(site, site.size[level.id]);
+    this.geo = shape(site.size[level.id]);
     const n = this.n = this.geo.n;
     this.open = new Uint8Array(n); this.mark = new Uint8Array(n);
     this.gem = new Uint8Array(n); this.piece = new Int16Array(n).fill(-1); this.pieces = [];
     this.dug = false; this.saved = 0; this.broken = 0;
-    this._placements();
-  }
-
-  _placements() {
-    const { geo } = this, kind = this.site.piece;
-    this.spots = null;
-    if (!kind) return;
-    const row = (n) => [0, 1, 2].map((a) => Array.from({ length: n }, (_, k) => [0, 1, 2].map((b) => (a === b ? k : 0))));
-    const forms = kind === 'pair' ? row(2) : kind === 'bar' ? row(3)
-      : [[0, 1].flatMap((x) => [0, 1].flatMap((y) => [0, 1].map((z) => [x, y, z])))];
-    const spots = [];
-    for (const [x, y, z] of geo.pos) for (const f of forms) {
-      const cells = f.map(([i, j, k]) => geo.at(x + i, y + j, z + k));
-      if (cells.every((i) => i >= 0)) spots.push({ cells, rim: [...new Set(cells.flatMap((i) => geo.nb[i]))].filter((i) => !cells.includes(i)) });
-    }
-    this.spots = spots;
-    this.spotsAt = geo.pos.map((_, i) => spots.filter((s) => s.cells.includes(i)));
   }
 
   // --- What can be seen ---------------------------------------------------------
 
-  /** The blocks that a number counts. axis is for the surface numbers of shells.js. */
+  /** The blocks that a number counts. axis is for numbers on the surface. */
   around(i) { return this.geo.ring[i]; }
   /** The gems around a hole that are still in the rock. */
   number(i, axis) { let s = 0; for (const j of this.around(i, axis)) s += this.gem[j] & ~this.open[j]; return s; }
@@ -113,21 +97,23 @@ export class Rock {
   /** Empty holes open what they touch, and gems with no rock on them come loose,
    *  until nothing moves. */
   _settle(ev, step) {
-    const { geo } = this;
     for (let news = true; news; step++) {
       news = false;
-      const empty = [];
-      for (let i = 0; i < this.n; i++) if (this.open[i]) for (const a of this.planes(i)) if (this.number(i, a) === 0) empty.push(...this.around(i, a));
-      for (const j of empty) if (!this.open[j]) { this._clear(j); ev.push({ type: 'open', cell: j, step }); news = true; }
+      for (const j of this._empty()) if (!this.open[j]) { this._clear(j); ev.push({ type: 'open', cell: j, step }); news = true; }
       if (news) continue;
       this.pieces.forEach((p, k) => {
-        if (p.state || p.cells.some((i) => geo.nb[i].some((j) => !this.open[j] && !this.gem[j]))) return;
+        if (p.state || this._held(p.cells[0])) return;
         p.state = 'saved'; this.saved++; news = true;
         for (const j of p.cells) this._clear(j);
         ev.push({ type: 'loose', piece: k, cells: p.cells, step });
       });
     }
   }
+
+  /** Is there still rock on the sides of this gem? */
+  _held(i) { return this.geo.nb[i].some((j) => !this.open[j] && !this.gem[j]); }
+  /** The blocks that a 0 opens. */
+  _empty() { return this.field.filter((i) => this.open[i]).flatMap((i) => this.planes(i).filter((a) => this.number(i, a) === 0).flatMap((a) => this.around(i, a))); }
 
   // --- Making a fair rock ---------------------------------------------------------
 
@@ -140,7 +126,7 @@ export class Rock {
       const r = this._trial(first);
       if (r) {
         // Long enough, with something left after the first dig, and as hard as asked.
-        const short = [goal.digs - r.digs / n, r.opens / n - goal.opens, (goal.hard - r.thinks) / 20, r.thinks / r.digs - goal.most].reduce((s, v) => s + Math.max(0, v), 0);
+        const short = [goal.digs - r.digs / n, r.opens / n - goal.opens, (goal.hard - r.thinks) / 20, r.thinks / (r.digs || 1) - goal.most].reduce((s, v) => s + Math.max(0, v), 0);
         this.tries = k + 1;
         if (!best || short < best.short) best = { short, r, pieces: this.pieces };
         if (!short) break;
@@ -158,19 +144,12 @@ export class Rock {
   }
 
   _place(first, rnd, less) {
-    const free = new Uint8Array(this.n).fill(1), pieces = [];
-    for (const i of [first, ...this.around(first)]) free[i] = 0;
-    let want = Math.round(this.field.length * this.site.gems * this.level.gems * less);
-    const spots = shuffle(this.spots ? [...this.spots] : this.field.map((i) => ({ cells: [i], rim: [] })), rnd);
-    for (const { cells, rim } of spots) {
-      if (want < cells.length) break;
-      if (!cells.every((i) => free[i])) continue;
-      for (const i of cells) free[i] = 0;
-      for (const i of rim) free[i] = 0;
-      want -= cells.length; pieces.push({ cells });
-    }
-    this._set(pieces);
+    const free = new Uint8Array(this.n).fill(1);
+    if (first >= 0) for (const i of [first, ...this.around(first)]) free[i] = 0;
+    this._set(this._choose(free, rnd, less).map((i) => ({ cells: [i] })));
   }
+  /** Where the gems go, out of the free blocks. */
+  _choose(free, rnd, less) { return shuffle(this.field.filter((i) => free[i]), rnd).slice(0, Math.round(this.field.length * this.site.gems * this.level.gems * less)); }
 
   _copy() {
     const r = Object.create(Object.getPrototypeOf(this));
@@ -183,8 +162,8 @@ export class Rock {
   _trial(first) {
     const r = this._copy(), val = new Uint8Array(this.n);
     r.open.fill(0); r.saved = r.broken = 0; r.dug = true;
-    r.dig(first);
-    let digs = 1, thinks = 0;
+    if (first >= 0) r.dig(first); else r._settle([], 0);
+    let digs = first < 0 ? 0 : 1, thinks = 0;
     const opens = r.open.reduce((a, b) => a + b, 0);
     while (!r.cleared) {
       const facts = r.facts();
@@ -220,22 +199,7 @@ export class Rock {
       if (gems > f.n || gems + free < f.n) return false;
       if (!free) continue;
       const v = gems === f.n ? ROCK : gems + free === f.n ? GEM : 0;
-      if (v) for (const i of f.cells) if (!val[i]) tell(i, v, f.at < 0 ? 'total' : 'sum', f.at < 0 ? [] : [f]);
-    }
-    if (this.spots) {
-      for (const s of this.spots) {
-        s.ok = true;
-        for (const i of s.cells) if (this.open[i] || val[i] === ROCK) { s.ok = false; break; }
-        if (s.ok) for (const i of s.rim) if (val[i] === GEM && !this.open[i]) { s.ok = false; break; }
-      }
-      for (let i = 0; i < this.n; i++) {
-        if (this.open[i] || val[i] === ROCK) continue;
-        const fit = this.spotsAt[i].filter((s) => s.ok);
-        if (val[i] === GEM) {
-          if (!fit.length) return false;
-          for (const j of fit[0].cells) if (!val[j] && fit.every((s) => s.cells.includes(j))) tell(j, GEM, 'fit', [i]);
-        } else if (!fit.length) tell(i, ROCK, 'nofit', this.geo.nb[i].filter((j) => val[j] === GEM && !this.open[j]));
-      }
+      if (v) for (const i of f.cells) if (!val[i]) tell(i, v, f.color >= 0 ? 'color' : f.at < 0 ? 'total' : 'sum', f.at === -1 ? [] : [f]);
     }
     return true;
   }
@@ -253,8 +217,7 @@ export class Rock {
   /** Tries out the blocks near the numbers: what cannot be a gem is rock, and the
    *  other way round. Writes the first find into val and gives the block, or -1 as 0. */
   probe(val, facts) {
-    const near = new Set(facts.filter((f) => f.at >= 0).flatMap((f) => f.cells));
-    if (this.spots) for (const i of [...near]) for (const j of this.geo.nb[i]) if (!this.open[j]) near.add(j);
+    const near = new Set(facts.filter((f) => f.at !== -1).flatMap((f) => f.cells));
     for (const want of [ROCK, GEM]) for (const i of near) {
       if (val[i]) continue;
       const v = val.slice(); v[i] = want === ROCK ? GEM : ROCK;
@@ -264,19 +227,19 @@ export class Rock {
   }
 
   /** The next move that can be proved: {kind: dig, mark or wrong, cells,
-   *  clues: the numbers, gems: the marked blocks it follows from, why}. */
+   *  clues: the numbers, color: a colour that it follows from, why}. */
   hint() {
     if (!this.dug || this.done) return null;
     const wrong = [...this.mark.keys()].filter((i) => this.mark[i] && !this.gem[i]);
     if (wrong.length) return { kind: 'wrong', cells: wrong.slice(0, 1), clues: [], why: 'wrong' };
     const facts = this.facts(), val = this.mark.slice(); // A right mark is a known gem.
-    const finds = [], key = (f) => f.clues.map((c) => c.at ?? c).join();
+    const finds = [], key = (f) => f.clues.map((c) => c.at).join();
     this._round(val, facts, (cell, v, why, clues) => finds.push({ cell, v, why, clues }));
     const pick = finds.find((f) => f.v === ROCK) || finds[0];
     if (pick) {
       const same = finds.filter((f) => f.v === pick.v && f.why === pick.why && f.clues[0]?.axis === pick.clues[0]?.axis && key(f) === key(pick));
       const it = { kind: pick.v === GEM ? 'mark' : 'dig', cells: [...new Set(same.map((f) => f.cell))], why: pick.why };
-      return pick.why === 'sum' ? { ...it, clues: pick.clues } : { ...it, clues: [], gems: pick.clues };
+      return pick.why === 'sum' ? { ...it, clues: pick.clues } : { ...it, clues: [], color: pick.clues[0]?.color };
     }
     const before = val.slice(), p = this.probe(val, facts);
     if (!p) return null;
@@ -287,7 +250,7 @@ export class Rock {
       v[p.cell] = p.want === ROCK ? GEM : ROCK;
       if (!this.spread(v, less)) need = less;
     }
-    return { kind: p.want === GEM ? 'mark' : 'dig', cells: [p.cell], clues: need.filter((f) => f.at >= 0), why: 'think' };
+    return { kind: p.want === GEM ? 'mark' : 'dig', cells: [p.cell], clues: need.filter((f) => f.at >= 0), color: need.find((f) => f.color >= 0)?.color, why: 'think' };
   }
 
   // --- Keeping a game -----------------------------------------------------------------

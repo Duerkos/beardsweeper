@@ -51,7 +51,16 @@ async function play(t, id, level = 'miner') {
   for (;;) {
     if ((await state(page)).over) break;
     // Now and then a tap on a number digs what is left around it.
-    const num = digs % 3 === 0 && await page.evaluate(() => { const r = blocks.rock, v = blocks.view; if (r.site.flat) return null; for (let i = 0; i < r.n; i++) if (r.open[i] && r.number(i) && r.zone(i).filter((j) => r.mark[j]).length === r.number(i) && r.zone(i).some((j) => !r.mark[j])) { const s = v.numberSpot(i); if (s && [-3, 3].every((d) => document.elementFromPoint(s.x + d, s.y + d)?.id === 'stage')) return { ...s, i, open: r.open.reduce((a, b) => a + b, 0) }; } return null; });
+    const num = digs % 3 === 0 && await page.evaluate(() => { const r = blocks.rock, v = blocks.view; if (r.site.flat) {
+      const f = v.free, open = r.open.reduce((a, b) => a + b, 0);
+      for (let y = f.y + 20; y < f.y + f.h - 20; y += 8) for (let x = 10; x < innerWidth - 10; x += 8) {
+        const p = v.pick(x, y); if (!(p.hole >= 0) || document.elementFromPoint(x, y)?.id !== 'stage') continue;
+        const n = r.number(p.hole, p.axis), zone = r.zone(p.hole, p.axis), marks = zone.filter((j) => r.mark[j]).length;
+        if (n && marks === n && zone.length > marks) return { x, y, open };
+      }
+      return null;
+    }
+    for (let i = 0; i < r.n; i++) if (r.open[i] && r.number(i) && r.zone(i).filter((j) => r.mark[j]).length === r.number(i) && r.zone(i).some((j) => !r.mark[j])) { const s = v.numberSpot(i); if (s && [-3, 3].every((d) => document.elementFromPoint(s.x + d, s.y + d)?.id === 'stage')) return { ...s, i, open: r.open.reduce((a, b) => a + b, 0) }; } return null; });
     if (num) { await page.touchscreen.tap(num.x, num.y); digs++; chords++; await settle(page); assert.ok(await page.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)) > num.open, 'a tap on a full number digs'); continue; }
     const h = await page.evaluate(() => blocks.rock.hint());
     assert.ok(h, 'a move is left');
@@ -118,6 +127,8 @@ await page.evaluate(() => { blocks.choose('ferrox', 'miner'); blocks.start(true)
 await page.evaluate(() => { blocks.view.setCut(0); blocks.view.glow.clear(); blocks.view.framed.clear(); });
 const wall = await page.evaluate(() => { const v = blocks.view, f = v.free; for (let y = f.y + 60; y < f.y + f.h - 60; y += 9) for (let x = 60; x < 330; x += 9) { const p = v.pick(x, y); if (p.hole >= 0 && blocks.rock.number(p.hole, p.axis)) return [x, y]; } });
 if (wall) { const n = await page.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)); await t.touch('touchStart', wall); await page.waitForTimeout(190); assert.ok(await page.evaluate(() => blocks.view.peek)); await t.shot('peek'); await t.touch('touchMove', [wall[0] + 40, wall[1]]); await t.touch('touchEnd'); assert.equal(await page.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)), n); console.log('ok peek'); }
+assert.ok(wall, 'a surface number can be touched'); assert.equal(await page.locator('#slice').isVisible(), false);
+await page.waitForTimeout(500); await page.touchscreen.tap(...wall); await page.waitForTimeout(300); await t.shot('surface'); assert.match(await page.textContent('#say'), /^\d+ gems? (is|are) in the /); console.log('ok a tap on a surface number');
 
 for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) {
   const v = await open(w, h, 1); await v.page.waitForTimeout(400); await v.shot(`menu-${w}`);

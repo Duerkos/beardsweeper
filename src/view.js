@@ -2,7 +2,7 @@
 // dwarf, the gems and the chips. It holds no rules.
 import * as THREE from 'three';
 import { LOOKS } from './look.js';
-import { TILE, tileUV, digitUV, digitTexture, blockTexture, FRAME, DIE } from './tiles.js';
+import { TILE, tileUV, digitUV, digitTexture, blockTexture, colorOf, FRAME } from './tiles.js';
 import { Dwarf } from './dwarf.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -44,16 +44,19 @@ export class View {
     }));
     this.digits = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
       uniforms: { map: { value: digitTexture() } }, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      vertexShader: 'attribute vec2 look; varying vec2 vUv; varying vec2 vL; varying vec3 vN; void main(){ vUv=uv; vL=look; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec2 vL; varying vec3 vN;
-        void main(){ vec4 c=texture2D(map,vUv); if(c.a<.05) discard; float l=.66+.42*max(0.,dot(normalize(vN),normalize(vec3(-.35,.75,.62))));
-          gl_FragColor=vec4(mix(c.rgb,c.rgb*l*vL.x,vL.y),mix(c.a*vL.x,c.a,vL.y)); }`,
+      // off: a number in a glass block is drawn around its middle, facing the eye.
+      vertexShader: 'attribute vec2 off; attribute float dim; varying vec2 vUv; varying float a; void main(){ vUv=uv; a=dim; vec4 m=modelViewMatrix*vec4(position,1.); m.xy+=off; gl_Position=projectionMatrix*m; }',
+      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying float a; void main(){ vec4 c=texture2D(map,vUv); if(c.a<.08) discard; gl_FragColor=vec4(c.rgb,c.a*a); }',
     }));
     this.digits.renderOrder = 1; this.mesh.frustumCulled = this.digits.frustumCulled = false;
     this.cage = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#8fb4ff', transparent: true, opacity: 0.35 }));
     this.ghost = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#a9c4ff', transparent: true, opacity: 0.13, depthWrite: false }));
     this.ghost.renderOrder = 3; this.ghost.frustumCulled = false;
-    this.turn.add(this.mesh, this.digits, this.cage, this.ghost);
+    // The glass that a dug block leaves around its number.
+    this.glass = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.13, depthWrite: false }));
+    this.rims = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false }));
+    this.glass.renderOrder = this.rims.renderOrder = 2; this.glass.frustumCulled = this.rims.frustumCulled = false;
+    this.turn.add(this.mesh, this.digits, this.cage, this.ghost, this.glass, this.rims);
     this.dwarf = new Dwarf(); this.scene.add(this.dwarf); this.dwarf.visible = false; this.job = null; this.dwarfAt = V(0, 0, 0);
     this.perch = new THREE.Group(); this.scene.add(this.perch); this.perch.visible = false;
     this.gems = []; this.puffs = []; this.tasks = []; this.waits = [];
@@ -181,7 +184,8 @@ export class View {
   show(rock) {
     this.rock = rock; this.look = LOOKS[rock.site.id];
     const { geo } = rock;
-    this.solid = new Uint8Array(geo.n); for (let i = 0; i < geo.n; i++) this.solid[i] = rock.open[i] ? 0 : 1;
+    this.solid = new Uint8Array(geo.n); for (let i = 0; i < geo.n; i++) this.solid[i] = (rock.site.flat ? rock.depth[i] < rock.now : rock.open[i]) ? 0 : 1;
+    this.bare = rock.site.flat ? rock.open.slice() : null; // Opened blocks that stay, with a number.
     this.mesh.material.uniforms.map.value?.dispose();
     this.mesh.material.uniforms.map.value = blockTexture(this.look, this.images);
     this.gemMat = this._gemMaterial(this.look.gem);
@@ -214,8 +218,8 @@ export class View {
   /** Does this hole show a numbered block? */
   numbered(i) { return !this.rock.site.flat && !this.solid[i] && this.rock.open[i] && !this.isCut(i) && (this.focus < 0 || i === this.focus) && this.rock.number(i) > 0; }
 
-  /** Takes a block away after a while. */
-  remove(i, delay = 0, then) { this.waits.push({ i, t: this.time + delay, then }); }
+  /** Takes a block away after a while, or only its crust. */
+  remove(i, delay = 0, then, crust = false) { this.waits.push({ i, t: this.time + delay, then, crust }); }
 
   _build() {
     const { geo } = this.rock, r = this.rock, pos = [], nor = [], uv = [], shade = [], mark = [], idx = [], AO = [0.5, 0.7, 0.86, 1];
@@ -233,7 +237,7 @@ export class View {
       const there = (dx, dy, dz) => (this.drawn(geo.at(x + dx, y + dy, z + dz)) ? 1 : 0);
       FACES.forEach(({ n, u, v }, d) => {
         if (there(...n)) return;
-        const out = geo.side[i][d] < 0;
+        const out = this.bare ? !this.bare[i] : geo.side[i][d] < 0;
         const t = (out ? TILE.crust : TILE.inner) + (r.mark[i] ? 4 : 0) + flip;
         const [tx, ty, tw, th] = tileUV(t), s = pos.length / 3, ao = [], e = 0.002;
         for (const [a, b] of CORNERS) {
@@ -241,7 +245,7 @@ export class View {
           nor.push(...n); uv.push(tx + tw * (a > 0 ? 1 - e : e), ty + th * (b > 0 ? 1 - e : e));
           const s1 = there(n[0] + u[0] * a, n[1] + u[1] * a, n[2] + u[2] * a), s2 = there(n[0] + v[0] * b, n[1] + v[1] * b, n[2] + v[2] * b);
           const k = s1 && s2 ? 0 : 3 - s1 - s2 - there(n[0] + u[0] * a + v[0] * b, n[1] + u[1] * a + v[1] * b, n[2] + u[2] * a + v[2] * b);
-          ao.push(k); shade.push(AO[k], 1, g && i !== this.pressed ? 1 : 0); mark.push(...h);
+          ao.push(k); shade.push(AO[k], this.bare?.[i] ? 0.5 : 1, g && i !== this.pressed ? 1 : 0); mark.push(...h);
         }
         if (ao[0] + ao[2] >= ao[1] + ao[3]) idx.push(s, s + 1, s + 2, s, s + 2, s + 3); else idx.push(s + 1, s + 2, s + 3, s + 1, s + 3, s);
       });
@@ -275,15 +279,7 @@ export class View {
     for (const [a, b] of CORNERS) { const q = p.clone(); q.x += (u[0] * a + v[0] * b) * 0.3; q.y += (u[1] * a + v[1] * b) * 0.3; q.z += (u[2] * a + v[2] * b) * 0.3; if (this._clear(q, eye, cut)) k++; }
     return (k / 6) ** 2;
   }
-  /** How well the wall of hole i on side d can be seen: 0 is not at all. */
-  _seen(i, d, eye, cut) {
-    const w = this.rock.geo.side[i][d];
-    if (w < 0 || !this.drawn(w, cut)) return 0;
-    const n = FACES[back(d)].n, p = this.local(i); p.x -= n[0] / 2; p.y -= n[1] / 2; p.z -= n[2] / 2;
-    const e = eye.clone().sub(p).normalize(), k = e.x * n[0] + e.y * n[1] + e.z * n[2];
-    return k > 0.12 ? k * this._share(p, back(d), eye, cut) : 0;
-  }
-  /** The same for a face of a block that is there. */
+  /** How well the face of a block on side d can be seen: 0 is not at all. */
   _seenFace(i, d, eye, cut) {
     const s = this.rock.geo.side[i][d];
     if (!this.drawn(i, cut) || (s >= 0 && this.drawn(s, cut))) return 0;
@@ -296,49 +292,55 @@ export class View {
   /** Can the number at this place be seen? */
   _seenNumber({ at, axis }, eye, cut) {
     if (axis < 0) return this.isCut(at, cut) ? 0 : this._clear(this.local(at), eye, cut, at) ? 1 : 0;
-    return Math.max(this._seen(at, axis * 2, eye, cut), this._seen(at, axis * 2 + 1, eye, cut));
+    return Math.max(this._seenFace(at, axis * 2, eye, cut), this._seenFace(at, axis * 2 + 1, eye, cut));
   }
 
-  /** Draws the numbers, the right way up: a small numbered block in every hole, or
-   *  on a flat rock one on each wall, for the plane of that wall. */
+  /** Draws the numbers: one in every glass block, facing the eye, or on the rock with
+   *  surface numbers one on each outer face of an opened block, the right way up. */
   _digits() {
-    const { geo } = this.rock, r = this.rock, up = V(0, 1, 0).applyQuaternion(this.turn.quaternion.clone().invert()), pos = [], nor = [], uv = [], look = [], idx = [];
-    const put = (c, d, k, size, out, bright, lit) => {
+    const { geo } = this.rock, r = this.rock, up = V(0, 1, 0).applyQuaternion(this.turn.quaternion.clone().invert()), pos = [], uv = [], off = [], dim = [], idx = [];
+    const wall = [], tint = [], rim = [], rimTint = [], color = new THREE.Color();
+    const quad = (points, offs, k, a) => {
+      const s = pos.length / 3, [tx, ty, tw, th] = digitUV(k);
+      CORNERS.forEach(([x, y], j) => { pos.push(...points[j]); off.push(...offs[j]); uv.push(tx + tw * (x + 1) / 2, ty + th * (y + 1) / 2); dim.push(a); });
+      idx.push(s, s + 1, s + 2, s, s + 2, s + 3);
+    };
+    const onFace = (c, d, k, size, lift, a) => {
       const { n } = FACES[d];
       let best = null, top = -2;
       for (const t of [FACES[d].u, FACES[d].v]) for (const s of [1, -1]) { const w = t.map((x) => x * s), k2 = w[0] * up.x + w[1] * up.y + w[2] * up.z; if (k2 > top + 0.02) { top = k2; best = w; } }
-      const v = V(...best), u = v.clone().cross(V(...n)), s0 = pos.length / 3, [tx, ty, tw, th] = digitUV(k);
-      for (const [a, b] of CORNERS) {
-        pos.push(c.x + n[0] * out + (u.x * a + v.x * b) * size, c.y + n[1] * out + (u.y * a + v.y * b) * size, c.z + n[2] * out + (u.z * a + v.z * b) * size);
-        nor.push(...n); uv.push(tx + tw * (a + 1) / 2, ty + th * (b + 1) / 2); look.push(bright, lit);
-      }
-      idx.push(s0, s0 + 1, s0 + 2, s0, s0 + 2, s0 + 3);
+      const v = V(...best), u = v.clone().cross(V(...n)), o = 0.5 + lift;
+      quad(CORNERS.map(([x, y]) => [c.x + n[0] * o + (u.x * x + v.x * y) * size, c.y + n[1] * o + (u.y * x + v.y * y) * size, c.z + n[2] * o + (u.z * x + v.z * y) * size]), [[0, 0], [0, 0], [0, 0], [0, 0]], k, a);
     };
+    const block = (c, size) => { // The faces and edges of a glass block.
+      for (const { n, u, v } of FACES) {
+        const q = CORNERS.map(([a, b]) => [c.x + (n[0] + u[0] * a + v[0] * b) * size, c.y + (n[1] + u[1] * a + v[1] * b) * size, c.z + (n[2] + u[2] * a + v[2] * b) * size]);
+        for (const k of [0, 1, 2, 0, 2, 3]) { wall.push(...q[k]); tint.push(color.r, color.g, color.b); }
+        for (const k of [0, 1, 2, 3]) if (n[0] + n[1] + n[2] > 0 || (k % 2 && n[1])) { rim.push(...q[k], ...q[(k + 1) % 4]); rimTint.push(color.r, color.g, color.b, color.r, color.g, color.b); }
+      }
+    };
+    const marked = (i, axis) => r.zone(i, axis).reduce((s, j) => s + r.mark[j], 0);
+    const pointed = (i, axis) => this.framed.has(i + ':' + axis) || i === this.focus || (this.peek && this.peek.at === i && this.peek.axis === axis);
     for (let i = 0; i < geo.n; i++) {
-      if (this.solid[i] || !r.open[i] || this.isCut(i)) continue;
       const c = this.local(i);
-      if (!r.site.flat) {
-        if (!this.numbered(i)) continue;
-        const n = r.number(i), marks = r.zone(i).reduce((s, j) => s + r.mark[j], 0), framed = this.framed.has(i + ':-1') || i === this.focus || (this.peek && this.peek.at === i);
-        const full = marks === n && !framed, size = framed ? 0.32 : full ? 0.17 : 0.25;
-        for (let d = 0; d < 6; d++) { put(c, d, DIE + n, size, size, full ? 0.55 : 1, 1); if (framed) put(c, d, FRAME, size * 1.12, size + 0.02, 1, 0); }
+      if (this.bare) {
+        if (!this.bare[i] || !this.drawn(i)) continue;
+        for (const axis of r.planes(i)) for (const d of [axis * 2, axis * 2 + 1]) {
+          const n = r.number(i, axis);
+          if (!n || !r.outer(i, d)) continue;
+          const on = pointed(i, axis);
+          onFace(c, d, n, 0.4, 0.01, marked(i, axis) === n && !on ? 0.4 : 1); if (on) onFace(c, d, FRAME, 0.46, 0.015, 1);
+        }
         continue;
       }
-      for (let d = 0; d < 6; d++) {
-        const w = geo.side[i][d], axis = d >> 1;
-        if (w < 0 || !this.drawn(w)) continue;
-        const n = r.number(i, axis);
-        if (!n) continue;
-        const marks = r.zone(i, axis).reduce((s, j) => s + r.mark[j], 0), framed = this.framed.has(i + ':' + axis) || (this.peek && this.peek.at === i && this.peek.axis === axis);
-        c.copy(this.local(i)); const f = back(d);
-        c.x -= FACES[f].n[0] / 2; c.y -= FACES[f].n[1] / 2; c.z -= FACES[f].n[2] / 2;
-        put(c, f, n, 0.38, 0.01, marks === n && !framed ? 0.4 : 1, 0); if (framed) put(c, f, FRAME, 0.47, 0.015, 1, 0);
-      }
+      if (!this.numbered(i)) continue;
+      const n = r.number(i), on = pointed(i, -1), full = marked(i, -1) === n && !on, size = full ? 0.2 : 0.33;
+      quad([[c.x, c.y, c.z], [c.x, c.y, c.z], [c.x, c.y, c.z], [c.x, c.y, c.z]], CORNERS.map(([x, y]) => [x * size, y * size]), n, full ? 0.45 : 1);
+      color.set(on ? '#ffffff' : colorOf(n)); block(c, on ? 0.44 : full ? 0.2 : 0.37);
     }
-    this.digits.geometry.dispose();
-    const g = this.digits.geometry = new THREE.BufferGeometry();
-    for (const [k, a, w] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['look', look, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, w));
-    g.setIndex(idx);
+    const fill = (mesh, list) => { mesh.geometry.dispose(); mesh.geometry = new THREE.BufferGeometry(); for (const [k, a, w] of list) mesh.geometry.setAttribute(k, new THREE.Float32BufferAttribute(a, w)); };
+    fill(this.digits, [['position', pos, 3], ['uv', uv, 2], ['off', off, 2], ['dim', dim, 1]]); this.digits.geometry.setIndex(idx);
+    fill(this.glass, [['position', wall, 3], ['color', tint, 3]]); fill(this.rims, [['position', rim, 3], ['color', rimTint, 3]]);
   }
 
   // --- Turning -------------------------------------------------------------------------------
@@ -375,6 +377,7 @@ export class View {
 
   /** Takes layers off the side that looks at the screen. */
   setCut(depth, as) {
+    if (this.bare) depth = 0;
     if (as) Object.assign(this.cut, as);
     else if (!this.cut.depth) {
       const e = this.eye(), a = [e.x, e.y, e.z], axis = [0, 1, 2].reduce((b, k) => (Math.abs(a[k]) > Math.abs(a[b]) ? k : b), 0);
@@ -387,7 +390,7 @@ export class View {
   // --- Where things are on the screen -----------------------------------------------------------
 
   /** What is under a point of the screen: num, the hole of a numbered block, or cell,
-   *  a block; then hole and axis are the wall number that it shows there, if any. */
+   *  a block; then hole and axis are the surface number that it shows there, if any. */
   pick(x, y) {
     const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), this.camera);
     this.turn.updateMatrixWorld(); const r = ray.ray.applyMatrix4(this.turn.matrixWorld.clone().invert());
@@ -403,7 +406,7 @@ export class View {
       const o = hit.clone().sub(c), a = [o.x, o.y, o.z], k = [0, 1, 2].reduce((b, j) => (Math.abs(a[j]) > Math.abs(a[b]) ? j : b), 0);
       at.face = k * 2 + (a[k] < 0 ? 1 : 0);
     }
-    if (at.cell >= 0 && this.rock.site.flat) { const h = this.rock.geo.side[at.cell][at.face]; if (h >= 0 && this.rock.open[h]) { at.hole = h; at.axis = at.face >> 1; } }
+    if (at.cell >= 0 && this.bare?.[at.cell] && this.rock.outer(at.cell, at.face)) { at.hole = at.cell; at.axis = at.face >> 1; }
     return at;
   }
   project(v) { const p = v.clone().project(this.camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; }
@@ -493,7 +496,7 @@ export class View {
     this.turn.quaternion.copy(this._pose()); this.stars.quaternion.setFromEuler(new THREE.Euler(this.pitch * 0.2, this.yaw * 0.2, 0));
     this._aim();
     const due = this.waits.filter((w) => w.t <= this.time);
-    if (due.length) { this.waits = this.waits.filter((w) => w.t > this.time); for (const w of due) { this.solid[w.i] = 0; w.then?.(); } this.dirty = true; }
+    if (due.length) { this.waits = this.waits.filter((w) => w.t > this.time); for (const w of due) { if (w.crust) this.bare[w.i] = 1; else this.solid[w.i] = 0; w.then?.(); } this.dirty = true; }
     if (this.dirty) this._build();
     if ((this.look2 -= dt) <= 0) { this._digits(); this.look2 = 0.1; }
     this.mesh.material.uniforms.time.value = this.time;

@@ -1,11 +1,10 @@
 // How the rocks play out, for tuning: node tools/stats.mjs [rocks per kind]
-import { SITES, LEVELS } from '../src/sites.js';
-import { Rock } from '../src/rules.js';
+import { SITES, LEVELS, rockOf } from '../src/sites.js';
 const N = +process.argv[2] || 20;
 for (const s of SITES) for (const l of LEVELS) {
   const t = [], w = { digs: 0, thinks: 0, tries: 0, gems: 0 }; let fail = 0, n = 0, big = 0;
   for (let k = 0; k < N; k++) {
-    const r = new Rock(s, l, k * 77 + 5); n = r.n;
+    const r = rockOf(s, l, k * 77 + 5); n = r.n;
     const starts = [...Array(n).keys()].filter((i) => r.geo.nb[i].length < 6), first = starts[k * 13 % starts.length];
     const a = performance.now();
     try { r.dig(first); } catch { fail++; continue; }

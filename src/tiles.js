@@ -42,28 +42,21 @@ export function blockTexture(look, images) {
   return t;
 }
 
-/** The numbers: 0 to 8 lie bare on a wall, DIE + n is a side of the little numbered
- *  block that a dug block leaves behind, FRAME goes around one that is pointed at. */
-export const DIE = 16, FRAME = 63;
+/** The numbers 0 to 26, and FRAME, which goes around one that is pointed at. */
+export const FRAME = 31;
+export const colorOf = (n) => DIGITS[Math.min(n, DIGITS.length - 1)];
 export function digitTexture() {
-  const S = 128, c = Object.assign(document.createElement('canvas'), { width: S * 8, height: S * 8 }), g = c.getContext('2d');
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  const color = (n) => DIGITS[Math.min(n, DIGITS.length - 1)], at = (k) => [(k % 8) * S, Math.floor(k / 8) * S];
-  for (let n = 0; n < 9; n++) {
-    const [x, y] = at(n);
-    g.font = '100px Future, sans-serif'; g.strokeStyle = '#090c14'; g.lineWidth = 22; g.strokeText(n, x + 64, y + 63);
-    g.fillStyle = color(n); g.fillText(n, x + 64, y + 63);
+  const S = 128, c = Object.assign(document.createElement('canvas'), { width: S * 8, height: S * 4 }), g = c.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#090c14'; g.lineWidth = 22;
+  for (let n = 0; n < 27; n++) {
+    const x = (n % 8 + 0.5) * S, y = (Math.floor(n / 8) + 0.5) * S - 1;
+    g.font = `${n > 9 ? 78 : 104}px Future, sans-serif`; g.strokeText(n, x, y); g.fillStyle = colorOf(n); g.fillText(n, x, y);
   }
-  for (let n = 1; n < 27; n++) {
-    const [x, y] = at(DIE + n);
-    g.fillStyle = '#090c14'; g.fillRect(x, y, S, S); g.fillStyle = color(n); g.fillRect(x + 7, y + 7, S - 14, S - 14);
-    g.fillStyle = '#0b1020'; g.font = `${n > 9 ? 84 : 112}px Future, sans-serif`; g.fillText(n, x + 64, y + 62);
-  }
-  const [x, y] = at(FRAME); g.strokeStyle = '#fff'; g.lineWidth = 11; g.strokeRect(x + 7, y + 7, S - 14, S - 14);
+  g.strokeStyle = '#fff'; g.lineWidth = 11; g.strokeRect(7 * S + 7, 3 * S + 7, S - 14, S - 14);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;
   return t;
 }
-export const digitUV = (k) => [(k % 8) / 8 + 0.001, 1 - (Math.floor(k / 8) + 1) / 8 + 0.001, 0.123, 0.123];
+export const digitUV = (k) => [(k % 8) / 8 + 0.001, 1 - (Math.floor(k / 8) + 1) / 4 + 0.002, 0.123, 0.246];
 
 /** A little cube for the buttons. */
 export function cubeIcon(look, images) {

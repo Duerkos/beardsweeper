@@ -8,4 +8,4 @@ export const LOOKS = {
   prisma: { crust: ['stone_a', 'stone_b'], crustTint: [1.75, 1.1, 2.1], inner: ['stone_a', 'stone_b'], tint: [1.1, 0.72, 1.5], gem: '#ffd447', dust: ['#d79bff', '#8b4fc4', '#5b3590'] },
   onyx: { crust: ['stone_a', 'stone_b'], crustTint: [0.95, 1.05, 1.3], inner: ['magma_a', 'magma_b'], tint: [0.95, 0.75, 0.85], gem: '#c77bff', dust: ['#4a5064', '#262a38', '#ff9a3c'] },
 };
-export const DIGITS = ['#fff', '#6fd3ff', '#8dff7a', '#ffb03d', '#ff7ab8', '#ff5a4a', '#c9a2ff'];
+export const DIGITS = ['#fff', '#6fd3ff', '#8dff7a', '#ffb03d', '#ff7ab8', '#ff5a4a', '#c9a2ff', '#f3e9d2'];

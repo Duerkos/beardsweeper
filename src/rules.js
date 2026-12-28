@@ -1,10 +1,12 @@
 // The rules, with no screen: a rock of blocks, the gems in it, what a dig does,
 // what the numbers prove, and rocks that never need a guess.
 //
-// - A dug block leaves a hole. Its number counts the gem blocks that touch the
-//   hole with a face (6 at most). A hole with 0 opens all it touches.
-// - A gem comes loose when no rock touches it any more. Hit before that, it breaks.
-// - Steel is no rock: it holds no gem, and it holds none back.
+// - A dug block turns into a number: the gem blocks hidden in the 26 blocks around
+//   it, corners too. A 0 opens all of them.
+// - On a flat rock the numbers lie on the walls of the hole instead. Each counts
+//   the 8 blocks around the hole in the plane that the wall lies in.
+// - A gem comes loose when no rock touches its sides any more. Hit before that,
+//   it breaks. Numbers count the gems that are still in the rock.
 
 export const UNKNOWN = 0, GEM = 1, ROCK = 2;
 const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -24,12 +26,15 @@ function shape(site, size) {
   }
   const at = (x, y, z) => index.get(key(x, y, z)) ?? -1;
   const side = pos.map(([x, y, z]) => FACES.map(([i, j, k]) => at(x + i, y + j, z + k)));
-  const ring = pos.map(([x, y, z]) => {
-    const r = [];
-    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) if (i || j || k) { const t = at(x + i, y + j, z + k); if (t >= 0) r.push(t); }
-    return r;
+  const ring = pos.map(() => []), flat = pos.map(() => [[], [], []]);
+  pos.forEach(([x, y, z], i) => {
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
+      const t = a || b || c ? at(x + a, y + b, z + c) : -1;
+      if (t < 0) continue;
+      ring[i].push(t); [a, b, c].forEach((v, axis) => { if (!v) flat[i][axis].push(t); });
+    }
   });
-  return { size, pos, at, side, ring, nb: side.map((s) => s.filter((i) => i >= 0)), n: pos.length };
+  return { size, pos, at, side, ring, flat, nb: side.map((s) => s.filter((i) => i >= 0)), n: pos.length };
 }
 
 export class Rock {
@@ -37,15 +42,9 @@ export class Rock {
     this.site = site; this.level = level; this.seed = seed;
     this.geo = shape(site, site.size[level.id]);
     const n = this.n = this.geo.n;
-    this.open = new Uint8Array(n); this.mark = new Uint8Array(n); this.steel = new Uint8Array(n);
+    this.open = new Uint8Array(n); this.mark = new Uint8Array(n);
     this.gem = new Uint8Array(n); this.piece = new Int16Array(n).fill(-1); this.pieces = [];
     this.dug = false; this.saved = 0; this.broken = 0;
-    if (site.sensors) {
-      // Some on the outside, where they help at once, and never side by side.
-      const rnd = random(seed ^ 0x5e4), order = shuffle([...Array(n).keys()], rnd);
-      let left = Math.round(site.sensors * n);
-      for (const i of order) if (left > 0 && !this.geo.ring[i].some((j) => this.steel[j]) && this.geo.nb[i].length > 3) { this.steel[i] = 1; left--; }
-    }
     this._placements();
   }
 
@@ -53,12 +52,13 @@ export class Rock {
     const { geo } = this, kind = this.site.piece;
     this.spots = null;
     if (!kind) return;
-    const forms = kind === 'pair' ? [[[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0, 1, 0]], [[0, 0, 0], [0, 0, 1]]]
+    const row = (n) => [0, 1, 2].map((a) => Array.from({ length: n }, (_, k) => [0, 1, 2].map((b) => (a === b ? k : 0))));
+    const forms = kind === 'pair' ? row(2) : kind === 'bar' ? row(3)
       : [[0, 1].flatMap((x) => [0, 1].flatMap((y) => [0, 1].map((z) => [x, y, z])))];
     const spots = [];
     for (const [x, y, z] of geo.pos) for (const f of forms) {
       const cells = f.map(([i, j, k]) => geo.at(x + i, y + j, z + k));
-      if (cells.every((i) => i >= 0 && !this.steel[i])) spots.push({ cells, rim: [...new Set(cells.flatMap((i) => geo.nb[i]))].filter((i) => !cells.includes(i)) });
+      if (cells.every((i) => i >= 0)) spots.push({ cells, rim: [...new Set(cells.flatMap((i) => geo.nb[i]))].filter((i) => !cells.includes(i)) });
     }
     this.spots = spots;
     this.spotsAt = geo.pos.map((_, i) => spots.filter((s) => s.cells.includes(i)));
@@ -66,25 +66,27 @@ export class Rock {
 
   // --- What can be seen ---------------------------------------------------------
 
-  /** Gems still touching a hole; for steel, those in the ring around it. */
-  number(i) { let s = 0; for (const j of this.steel[i] ? this.geo.ring[i] : this.geo.nb[i]) s += this.gem[j] & ~this.open[j]; return s; }
-  zone(i) { return (this.steel[i] ? this.geo.ring[i] : this.geo.nb[i]).filter((j) => !this.open[j] && !this.steel[j]); }
-  /** Can a pick reach it? */
-  reachable(i) { return !this.open[i] && (this.geo.nb[i].length < 6 || this.geo.nb[i].some((j) => this.open[j])); }
+  /** The blocks that a number counts. axis: of the plane, on a flat rock. */
+  around(i, axis = -1) { return axis < 0 ? this.geo.ring[i] : this.geo.flat[i][axis]; }
+  /** The gems around a hole that are still in the rock. */
+  number(i, axis) { let s = 0; for (const j of this.around(i, axis)) s += this.gem[j] & ~this.open[j]; return s; }
+  zone(i, axis) { return this.around(i, axis).filter((j) => !this.open[j]); }
+  /** The planes of a hole that still have a wall to carry the number. */
+  planes(i) { return this.site.flat ? [0, 1, 2].filter((a) => [0, 1].some((k) => { const w = this.geo.side[i][a * 2 + k]; return w >= 0 && !this.open[w]; })) : [-1]; }
   get left() { return this.pieces.length - this.saved - this.broken; }
   get done() { return this.dug && this.left === 0; }
 
   // --- Moves --------------------------------------------------------------------
 
   toggle(i) {
-    if (this.open[i] || this.steel[i]) return null;
+    if (this.open[i]) return null;
     this.mark[i] ^= 1;
     return !!this.mark[i];
   }
 
-  /** Digs a block. Gives what happened: open, break, loose, drop, each with a step. */
+  /** Digs a block. Gives what happened: open, break, loose, each with a step. */
   dig(i) {
-    if (this.open[i] || this.steel[i] || !this.reachable(i)) return [];
+    if (this.open[i]) return [];
     if (!this.dug) { this._fill(i); this.dug = true; }
     const ev = [];
     if (this.gem[i]) {
@@ -92,31 +94,43 @@ export class Rock {
       this.broken++; this.pieces[p].state = 'broken';
       for (const j of cells) { this.open[j] = 1; this.mark[j] = 0; }
       ev.push({ type: 'break', piece: p, cells, step: 0 });
-      this._settle(cells, ev, 1);
-    } else { this._clear(i); ev.push({ type: 'open', cell: i, step: 0 }); this._settle([i], ev, 1); }
+    } else { this._clear(i); ev.push({ type: 'open', cell: i, step: 0 }); }
+    this._settle(ev, 1);
+    // A flat rock can lose a number with its wall. If nothing can be proved any
+    // more, a safe block falls by itself.
+    while (this.site.flat && !this.done && !this.provable()) {
+      const near = (j) => this.geo.nb[j].filter((k) => this.open[k]).length;
+      const j = [...this.open.keys()].filter((k) => !this.open[k] && !this.gem[k]).sort((a, b) => near(b) - near(a))[0], step = ev.at(-1).step + 1;
+      this._clear(j); ev.push({ type: 'open', cell: j, step, gift: true }); this._settle(ev, step + 1);
+    }
+    return ev;
+  }
+  /** Digs all that is not marked around a number whose gems are all marked. */
+  chord(i) {
+    const zone = this.zone(i), marks = zone.filter((j) => this.mark[j]).length, rest = zone.filter((j) => !this.mark[j]);
+    if (!rest.length || marks !== this.number(i)) return [];
+    const ev = [];
+    for (const j of rest) if (!this.open[j]) for (const e of this.dig(j)) ev.push(e);
     return ev;
   }
   _clear(i) { this.open[i] = 1; this.mark[i] = 0; }
 
   /** Empty holes open what they touch, and gems with no rock on them come loose,
    *  until nothing moves. */
-  _settle(ring, ev, step) {
+  _settle(ev, step) {
     const { geo } = this;
-    while (ring.length) {
-      const next = [];
-      const dig = (j) => { if (!this.open[j] && !this.steel[j]) { this._clear(j); ev.push({ type: 'open', cell: j, step }); next.push(j); } };
-      // Only holes near what changed can have become empty, but all is small.
-      for (let i = 0; i < this.n; i++) if (this.open[i] && this.number(i) === 0) geo.nb[i].forEach(dig);
-      if (!next.length) this.pieces.forEach((p, k) => {
-        if (p.state || p.cells.some((i) => geo.nb[i].some((j) => !this.open[j] && !this.steel[j] && !this.gem[j]))) return;
-        p.state = 'saved'; this.saved++;
-        for (const j of p.cells) { this._clear(j); next.push(j); }
+    for (let news = true; news; step++) {
+      news = false;
+      const empty = [];
+      for (let i = 0; i < this.n; i++) if (this.open[i]) for (const a of this.planes(i)) if (this.number(i, a) === 0) empty.push(...this.around(i, a));
+      for (const j of empty) if (!this.open[j]) { this._clear(j); ev.push({ type: 'open', cell: j, step }); news = true; }
+      if (news) continue;
+      this.pieces.forEach((p, k) => {
+        if (p.state || p.cells.some((i) => geo.nb[i].some((j) => !this.open[j] && !this.gem[j]))) return;
+        p.state = 'saved'; this.saved++; news = true;
+        for (const j of p.cells) this._clear(j);
         ev.push({ type: 'loose', piece: k, cells: p.cells, step });
       });
-      for (let i = 0; i < this.n; i++) if (this.steel[i] && !this.open[i] && this.number(i) === 0 && geo.nb[i].some((j) => this.open[j])) {
-        this.open[i] = 1; ev.push({ type: 'drop', cell: i, step }); next.push(i);
-      }
-      ring = next; step++;
     }
   }
 
@@ -131,7 +145,7 @@ export class Rock {
       const r = this._trial(first);
       if (r) {
         // Long enough, with something left after the first dig, and as hard as asked.
-        const short = [goal.digs - r.digs / n, r.opens / n - goal.opens, (goal.hard - r.thinks) / 20].reduce((s, v) => s + Math.max(0, v), 0);
+        const short = [goal.digs - r.digs / n, r.opens / n - goal.opens, (goal.hard - r.thinks) / 20, r.thinks / r.digs - goal.most].reduce((s, v) => s + Math.max(0, v), 0);
         this.tries = k + 1;
         if (!best || short < best.short) best = { short, r, pieces: this.pieces };
         if (!short) break;
@@ -150,8 +164,7 @@ export class Rock {
 
   _place(first, rnd, less) {
     const free = new Uint8Array(this.n).fill(1), pieces = [];
-    for (const i of [first, ...this.geo.nb[first]]) free[i] = 0;
-    for (let i = 0; i < this.n; i++) if (this.steel[i]) free[i] = 0;
+    for (const i of [first, ...this.around(first)]) free[i] = 0;
     let want = Math.round(this.n * this.site.gems * this.level.gems * less);
     const spots = shuffle(this.spots ? [...this.spots] : [...Array(this.n).keys()].map((i) => ({ cells: [i], rim: [] })), rnd);
     for (const { cells, rim } of spots) {
@@ -181,7 +194,7 @@ export class Rock {
     while (!r.done) {
       const facts = r.facts();
       r.spread(val, facts);
-      const safe = val.findIndex((v, i) => v === ROCK && r.reachable(i));
+      const safe = val.findIndex((v, i) => v === ROCK && !r.open[i]);
       if (safe >= 0) { r.dig(safe); digs++; continue; }
       if (!this.level.think || !r.probe(val, facts)) return null;
       thinks++;
@@ -191,19 +204,15 @@ export class Rock {
 
   // --- What the numbers prove -------------------------------------------------------
 
-  /** Every number in sight: {at, cells, n}. */
+  /** Every number in sight: {at, axis, cells, n}. The last is the count of all gems. */
   facts() {
     const list = [];
-    for (let i = 0; i < this.n; i++) {
-      const seen = this.open[i] ? !this.steel[i] : this.steel[i] && this.reachable(i);
-      if (!seen) continue;
-      const cells = this.zone(i);
-      if (cells.length) list.push({ at: i, cells, n: this.number(i) });
+    for (let i = 0; i < this.n; i++) if (this.open[i]) for (const axis of this.planes(i)) {
+      const cells = this.zone(i, axis);
+      if (cells.length) list.push({ at: i, axis, cells, n: this.number(i, axis) });
     }
-    const all = [];
-    let n = 0;
-    for (let i = 0; i < this.n; i++) if (!this.open[i] && !this.steel[i]) { all.push(i); n += this.gem[i]; }
-    list.push({ at: -1, cells: all, n });
+    const all = [...this.open.keys()].filter((i) => !this.open[i]);
+    list.push({ at: -1, cells: all, n: all.reduce((s, i) => s + this.gem[i], 0) });
     return list;
   }
 
@@ -216,7 +225,7 @@ export class Rock {
       if (gems > f.n || gems + free < f.n) return false;
       if (!free) continue;
       const v = gems === f.n ? ROCK : gems + free === f.n ? GEM : 0;
-      if (v) for (const i of f.cells) if (!val[i]) tell(i, v, f.at < 0 ? 'total' : 'sum', f.at < 0 ? [] : [f.at]);
+      if (v) for (const i of f.cells) if (!val[i]) tell(i, v, f.at < 0 ? 'total' : 'sum', f.at < 0 ? [] : [f]);
     }
     if (this.spots) {
       for (const s of this.spots) {
@@ -225,7 +234,7 @@ export class Rock {
         if (s.ok) for (const i of s.rim) if (val[i] === GEM && !this.open[i]) { s.ok = false; break; }
       }
       for (let i = 0; i < this.n; i++) {
-        if (this.open[i] || this.steel[i] || val[i] === ROCK) continue;
+        if (this.open[i] || val[i] === ROCK) continue;
         const fit = this.spotsAt[i].filter((s) => s.ok);
         if (val[i] === GEM) {
           if (!fit.length) return false;
@@ -250,7 +259,7 @@ export class Rock {
    *  other way round. Writes the first find into val and gives the block, or -1 as 0. */
   probe(val, facts) {
     const near = new Set(facts.filter((f) => f.at >= 0).flatMap((f) => f.cells));
-    if (this.spots) for (const i of [...near]) for (const j of this.geo.nb[i]) if (!this.open[j] && !this.steel[j]) near.add(j);
+    if (this.spots) for (const i of [...near]) for (const j of this.geo.nb[i]) if (!this.open[j]) near.add(j);
     for (const want of [ROCK, GEM]) for (const i of near) {
       if (val[i]) continue;
       const v = val.slice(); v[i] = want === ROCK ? GEM : ROCK;
@@ -259,36 +268,39 @@ export class Rock {
     return null;
   }
 
-  /** The next move that can be proved: {kind: dig, mark or wrong, cells, clues, why}. */
+  /** Is there a safe block that the numbers prove? */
+  provable() {
+    const facts = this.facts(), val = new Uint8Array(this.n);
+    this.spread(val, facts);
+    while (!val.some((v, i) => v === ROCK && !this.open[i])) if (!this.probe(val, facts)) return false; else this.spread(val, facts);
+    return true;
+  }
+
+  /** The next move that can be proved: {kind: dig, mark or wrong, cells,
+   *  clues: the numbers, gems: the marked blocks it follows from, why}. */
   hint() {
     if (!this.dug || this.done) return null;
     const wrong = [...this.mark.keys()].filter((i) => this.mark[i] && !this.gem[i]);
     if (wrong.length) return { kind: 'wrong', cells: wrong.slice(0, 1), clues: [], why: 'wrong' };
     const facts = this.facts(), val = this.mark.slice(); // A right mark is a known gem.
-    const hidden = new Uint8Array(this.n);
-    for (;;) {
-      const finds = [];
-      this._round(val, facts, (cell, v, why, clues) => finds.push({ cell, v, why, clues }));
-      const pick = finds.find((f) => f.v === ROCK && this.reachable(f.cell)) || finds.find((f) => f.v === GEM);
-      if (pick) {
-        const same = finds.filter((f) => f.v === pick.v && f.why === pick.why && f.clues.join() === pick.clues.join() && (f.v === GEM || this.reachable(f.cell)));
-        return { kind: pick.v === GEM ? 'mark' : 'dig', cells: [...new Set(same.map((f) => f.cell))], clues: pick.clues, why: pick.why };
-      }
-      let news = false; // Rock that no pick can reach yet: keep it in mind.
-      for (const f of finds) if (!val[f.cell]) { val[f.cell] = f.v; hidden[f.cell] = 1; news = true; }
-      if (news) continue;
-      const before = val.slice(), p = this.probe(val, facts);
-      if (!p) return null;
-      if (p.want === ROCK && !this.reachable(p.cell)) continue;
-      // Which numbers does it take? Leave out all that can be left out.
-      let need = facts;
-      for (const f of facts) {
-        const less = need.filter((g) => g !== f), v = before.slice();
-        v[p.cell] = p.want === ROCK ? GEM : ROCK;
-        if (!this.spread(v, less)) need = less;
-      }
-      return { kind: p.want === GEM ? 'mark' : 'dig', cells: [p.cell], clues: need.filter((f) => f.at >= 0).map((f) => f.at), why: 'think' };
+    const finds = [], key = (f) => f.clues.map((c) => c.at ?? c).join();
+    this._round(val, facts, (cell, v, why, clues) => finds.push({ cell, v, why, clues }));
+    const pick = finds.find((f) => f.v === ROCK) || finds[0];
+    if (pick) {
+      const same = finds.filter((f) => f.v === pick.v && f.why === pick.why && f.clues[0]?.axis === pick.clues[0]?.axis && key(f) === key(pick));
+      const it = { kind: pick.v === GEM ? 'mark' : 'dig', cells: [...new Set(same.map((f) => f.cell))], why: pick.why };
+      return pick.why === 'sum' ? { ...it, clues: pick.clues } : { ...it, clues: [], gems: pick.clues };
     }
+    const before = val.slice(), p = this.probe(val, facts);
+    if (!p) return null;
+    // Which numbers does it take? Leave out all that can be left out.
+    let need = facts;
+    for (const f of facts) {
+      const less = need.filter((g) => g !== f), v = before.slice();
+      v[p.cell] = p.want === ROCK ? GEM : ROCK;
+      if (!this.spread(v, less)) need = less;
+    }
+    return { kind: p.want === GEM ? 'mark' : 'dig', cells: [p.cell], clues: need.filter((f) => f.at >= 0), why: 'think' };
   }
 
   // --- Keeping a game -----------------------------------------------------------------

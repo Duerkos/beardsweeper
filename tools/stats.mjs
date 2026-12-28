@@ -6,7 +6,7 @@ for (const s of SITES) for (const l of LEVELS) {
   const t = [], w = { digs: 0, thinks: 0, tries: 0, gems: 0 }; let fail = 0, n = 0, big = 0;
   for (let k = 0; k < N; k++) {
     const r = new Rock(s, l, k * 77 + 5); n = r.n;
-    const starts = [...Array(n).keys()].filter((i) => r.reachable(i) && !r.steel[i]), first = starts[k * 13 % starts.length];
+    const starts = [...Array(n).keys()].filter((i) => r.geo.nb[i].length < 6), first = starts[k * 13 % starts.length];
     const a = performance.now();
     try { r.dig(first); } catch { fail++; continue; }
     t.push(performance.now() - a); w.digs += r.work.digs; w.thinks += r.work.thinks; w.tries += r.tries; w.gems += r.pieces.length;

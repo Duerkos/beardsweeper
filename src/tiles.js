@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DIGITS } from './look.js';
 
 const P = 16, COLS = 8;
-export const TILE = { crust: 0, inner: 2, crustOre: 4, innerOre: 6, steel: 8 };
+export const TILE = { crust: 0, inner: 2, crustOre: 4, innerOre: 6 };
 export const tileUV = (t) => [(t % COLS) / COLS, 1 - (Math.floor(t / COLS) + 1) / 2, 1 / COLS, 1 / 2];
 
 const ORE = ['................', '................', '...##...........', '..#oo#....##....', '..#ooo#..#oo#...', '...#oo#..#o#....', '....##....#.....', '................', '.......##.......', '..##..#oo#......', '.#oo#.#ooo#.##..', '.#o#...#oo##oo#.', '..#.....##.#oo#.', '............##..', '................', '................'];
@@ -37,40 +37,39 @@ export function blockTexture(look, images) {
     dots(g, images[look.crust[k]], look.crustTint, (4 + k) * P, 0, 22); ore(g, (4 + k) * P, 0, look.gem);
     dots(g, images[look.inner[k]], look.tint, (6 + k) * P, 0, 14); ore(g, (6 + k) * P, 0, look.gem);
   }
-  // Steel: a plate with a hazard band around a dark screen for its number.
-  for (let v = 0; v < P; v++) for (let u = 0; u < P; u++) {
-    const edge = Math.min(u, v, P - 1 - u, P - 1 - v);
-    g.fillStyle = edge === 0 ? '#5d6880' : edge < 3 ? ((u + v) % 6 < 3 ? '#f0b52c' : '#1b1e2b') : edge === 3 ? '#0a0d16' : '#1d2740';
-    g.fillRect(u, P + v, 1, 1);
-  }
   const t = new THREE.CanvasTexture(c);
   t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace;
   return t;
 }
 
-/** Digits 0 to 26: hole colours in rows 0-3, then the yellow ones of the sensors. */
+/** The numbers: 0 to 8 lie bare on a wall, DIE + n is a side of the little numbered
+ *  block that a dug block leaves behind, FRAME goes around one that is pointed at. */
+export const DIE = 16, FRAME = 63;
 export function digitTexture() {
-  const S = 128, c = Object.assign(document.createElement('canvas'), { width: S * 8, height: S * 5 }), g = c.getContext('2d');
+  const S = 128, c = Object.assign(document.createElement('canvas'), { width: S * 8, height: S * 8 }), g = c.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  for (let k = 0; k < 34; k++) {
-    const n = k < 7 ? k : k - 7, x = (k % 8 + 0.5) * S, y = (Math.floor(k / 8) + 0.5) * S;
-    g.font = `${n > 9 ? 78 : 100}px Future, sans-serif`;
-    g.strokeStyle = '#090c14'; g.lineWidth = 22; g.strokeText(n, x, y + 4);
-    g.fillStyle = k < 7 ? DIGITS[k] : '#ffd94d'; g.fillText(n, x, y + 4);
+  const color = (n) => DIGITS[Math.min(n, DIGITS.length - 1)], at = (k) => [(k % 8) * S, Math.floor(k / 8) * S];
+  for (let n = 0; n < 9; n++) {
+    const [x, y] = at(n);
+    g.font = '100px Future, sans-serif'; g.strokeStyle = '#090c14'; g.lineWidth = 22; g.strokeText(n, x + 64, y + 63);
+    g.fillStyle = color(n); g.fillText(n, x + 64, y + 63);
   }
-  const x = 2.5 * S, y = 4.5 * S; // Number 34: a frame around a number that is pointed at.
-  g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeRect(x - 58, y - 58, 116, 116);
+  for (let n = 1; n < 27; n++) {
+    const [x, y] = at(DIE + n);
+    g.fillStyle = '#090c14'; g.fillRect(x, y, S, S); g.fillStyle = color(n); g.fillRect(x + 7, y + 7, S - 14, S - 14);
+    g.fillStyle = '#0b1020'; g.font = `${n > 9 ? 84 : 112}px Future, sans-serif`; g.fillText(n, x + 64, y + 62);
+  }
+  const [x, y] = at(FRAME); g.strokeStyle = '#fff'; g.lineWidth = 11; g.strokeRect(x + 7, y + 7, S - 14, S - 14);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;
   return t;
 }
-export const digitUV = (k) => [(k % 8) / 8, 1 - (Math.floor(k / 8) + 1) / 5, 1 / 8, 1 / 5];
-export const FRAME = 34;
+export const digitUV = (k) => [(k % 8) / 8 + 0.001, 1 - (Math.floor(k / 8) + 1) / 8 + 0.001, 0.123, 0.123];
 
 /** A little cube for the buttons. */
-export function cubeIcon(look, images, steel) {
+export function cubeIcon(look, images) {
   const src = blockTexture(look, images).image, c = Object.assign(document.createElement('canvas'), { width: 96, height: 100 }), g = c.getContext('2d');
   g.imageSmoothingEnabled = false;
   const side = (t, m, dark) => { g.setTransform(...m); g.drawImage(src, (t % COLS) * P, Math.floor(t / COLS) * P, P, P, 0, 0, 1, 1); g.fillStyle = `rgba(5,8,20,${dark})`; g.fillRect(0, 0, 1, 1); };
-  side(0, [44, 22, -44, 22, 48, 4], 0); side(steel ? TILE.steel : TILE.crustOre, [44, 22, 0, 48, 4, 26], 0.18); side(1, [44, -22, 0, 48, 48, 48], 0.42);
+  side(0, [44, 22, -44, 22, 48, 4], 0); side(TILE.crustOre, [44, 22, 0, 48, 4, 26], 0.18); side(1, [44, -22, 0, 48, 48, 48], 0.42);
   return c.toDataURL();
 }

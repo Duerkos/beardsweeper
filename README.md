@@ -4,8 +4,9 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 
 ## How to play
 - **Tap** a block to dig, **hold** it (or right-click) to mark it as a gem, **drag** to turn the rock, **pinch** or scroll to zoom.
-- A number on the wall of a hole counts the gem blocks that touch that hole: ahead, behind, left, right, above and below, so 6 at most. Rest your finger on the wall (or point at it) to see which blocks it counts; slide off to dig nothing.
-- Dig all the rock off a gem and it **comes loose** by itself. Hit it before that and it **breaks**. Freed gems lower the numbers around them, and a hole that reaches 0 opens all it touches, so one gem can set off a chain.
+- A dug block turns into a small **numbered block**: the gem blocks hidden in the 26 blocks around it, corners too, as in minesweeper. A 0 opens all of them.
+- **Tap a number** to see just the blocks it counts, and tap outside to go back. When all its gems are marked, a tap digs the rest.
+- Dig the rock at all sides of a gem and it **comes loose** by itself. Hit it before that and it **breaks**. Freed gems lower the numbers around them, and a number that reaches 0 opens all around it, so one gem can set off a chain.
 - **LOOK IN** takes layers off the side you see, to read what is inside. **HINT** shows a move that the numbers prove, and why.
 - Three stars: free the gems, break none, use no hint. After three broken gems you can dig on, without stars.
 
@@ -13,11 +14,11 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 |---|---|
 | Riverdale | Loose gems of one block |
 | Glacia | Long gems of two blocks that never touch each other |
-| Ferrox | Steel sensors that count the gems in all 26 blocks around them |
+| Ferrox | Surface numbers: they lie on the walls of a hole, and each counts the 8 blocks around the hole in its own plane |
 | Prisma | Giant gems of 2 by 2 by 2 blocks |
-| Onyx | Long gems and sensors in a big rock |
+| Onyx | Gems of three blocks in a row, in a big rock |
 
-Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess.** A dig is kept when the page closes.
+Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** if on Ferrox a number is lost with its wall and nothing can be proved, a safe block falls. A dig is kept when the page closes.
 
 Keys: arrows turn, M mark mode, H hint, [ and ] take layers off, Esc menu.
 

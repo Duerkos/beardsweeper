@@ -44,7 +44,7 @@ export function blockTexture(look, images) {
 
 /** The numbers 0 to 26, and FRAME, which goes around one that is pointed at. */
 export const FRAME = 31;
-export const colorOf = (n) => DIGITS[Math.min(n, DIGITS.length - 1)];
+const colorOf = (n) => DIGITS[Math.min(n, DIGITS.length - 1)];
 export function digitTexture() {
   const S = 128, c = Object.assign(document.createElement('canvas'), { width: S * 8, height: S * 4 }), g = c.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#090c14'; g.lineWidth = 22;

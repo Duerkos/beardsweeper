@@ -2,7 +2,7 @@
 // dwarf, the gems and the chips. It holds no rules.
 import * as THREE from 'three';
 import { LOOKS } from './look.js';
-import { TILE, tileUV, digitUV, digitTexture, blockTexture, colorOf, FRAME } from './tiles.js';
+import { TILE, tileUV, digitUV, digitTexture, blockTexture, FRAME } from './tiles.js';
 import { Dwarf } from './dwarf.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -44,7 +44,7 @@ export class View {
     }));
     this.digits = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
       uniforms: { map: { value: digitTexture() } }, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      // off: a number in a glass block is drawn around its middle, facing the eye.
+      // off: a number in a hole is drawn around the middle of it, facing the eye.
       vertexShader: 'attribute vec2 off; attribute float dim; varying vec2 vUv; varying float a; void main(){ vUv=uv; a=dim; vec4 m=modelViewMatrix*vec4(position,1.); m.xy+=off; gl_Position=projectionMatrix*m; }',
       fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying float a; void main(){ vec4 c=texture2D(map,vUv); if(c.a<.08) discard; gl_FragColor=vec4(c.rgb,c.a*a); }',
     }));
@@ -52,11 +52,7 @@ export class View {
     this.cage = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#8fb4ff', transparent: true, opacity: 0.35 }));
     this.ghost = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#a9c4ff', transparent: true, opacity: 0.13, depthWrite: false }));
     this.ghost.renderOrder = 3; this.ghost.frustumCulled = false;
-    // The glass that a dug block leaves around its number.
-    this.glass = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.13, depthWrite: false }));
-    this.rims = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false }));
-    this.glass.renderOrder = this.rims.renderOrder = 2; this.glass.frustumCulled = this.rims.frustumCulled = false;
-    this.turn.add(this.mesh, this.digits, this.cage, this.ghost, this.glass, this.rims);
+    this.turn.add(this.mesh, this.digits, this.cage, this.ghost);
     this.dwarf = new Dwarf(); this.scene.add(this.dwarf); this.dwarf.visible = false; this.job = null; this.dwarfAt = V(0, 0, 0);
     this.perch = new THREE.Group(); this.scene.add(this.perch); this.perch.visible = false;
     this.gems = []; this.puffs = []; this.tasks = []; this.waits = [];
@@ -295,11 +291,10 @@ export class View {
     return Math.max(this._seenFace(at, axis * 2, eye, cut), this._seenFace(at, axis * 2 + 1, eye, cut));
   }
 
-  /** Draws the numbers: one in every glass block, facing the eye, or on the rock with
+  /** Draws the numbers: one where each block was dug, facing the eye, or on the rock with
    *  surface numbers one on each outer face of an opened block, the right way up. */
   _digits() {
     const { geo } = this.rock, r = this.rock, up = V(0, 1, 0).applyQuaternion(this.turn.quaternion.clone().invert()), pos = [], uv = [], off = [], dim = [], idx = [];
-    const wall = [], tint = [], rim = [], rimTint = [], color = new THREE.Color();
     const quad = (points, offs, k, a) => {
       const s = pos.length / 3, [tx, ty, tw, th] = digitUV(k);
       CORNERS.forEach(([x, y], j) => { pos.push(...points[j]); off.push(...offs[j]); uv.push(tx + tw * (x + 1) / 2, ty + th * (y + 1) / 2); dim.push(a); });
@@ -311,13 +306,6 @@ export class View {
       for (const t of [FACES[d].u, FACES[d].v]) for (const s of [1, -1]) { const w = t.map((x) => x * s), k2 = w[0] * up.x + w[1] * up.y + w[2] * up.z; if (k2 > top + 0.02) { top = k2; best = w; } }
       const v = V(...best), u = v.clone().cross(V(...n)), o = 0.5 + lift;
       quad(CORNERS.map(([x, y]) => [c.x + n[0] * o + (u.x * x + v.x * y) * size, c.y + n[1] * o + (u.y * x + v.y * y) * size, c.z + n[2] * o + (u.z * x + v.z * y) * size]), [[0, 0], [0, 0], [0, 0], [0, 0]], k, a);
-    };
-    const block = (c, size) => { // The faces and edges of a glass block.
-      for (const { n, u, v } of FACES) {
-        const q = CORNERS.map(([a, b]) => [c.x + (n[0] + u[0] * a + v[0] * b) * size, c.y + (n[1] + u[1] * a + v[1] * b) * size, c.z + (n[2] + u[2] * a + v[2] * b) * size]);
-        for (const k of [0, 1, 2, 0, 2, 3]) { wall.push(...q[k]); tint.push(color.r, color.g, color.b); }
-        for (const k of [0, 1, 2, 3]) if (n[0] + n[1] + n[2] > 0 || (k % 2 && n[1])) { rim.push(...q[k], ...q[(k + 1) % 4]); rimTint.push(color.r, color.g, color.b, color.r, color.g, color.b); }
-      }
     };
     const marked = (i, axis) => r.zone(i, axis).reduce((s, j) => s + r.mark[j], 0);
     const pointed = (i, axis) => this.framed.has(i + ':' + axis) || i === this.focus || (this.peek && this.peek.at === i && this.peek.axis === axis);
@@ -334,13 +322,11 @@ export class View {
         continue;
       }
       if (!this.numbered(i)) continue;
-      const n = r.number(i), on = pointed(i, -1), full = marked(i, -1) === n && !on, size = full ? 0.2 : 0.33;
-      quad([[c.x, c.y, c.z], [c.x, c.y, c.z], [c.x, c.y, c.z], [c.x, c.y, c.z]], CORNERS.map(([x, y]) => [x * size, y * size]), n, full ? 0.45 : 1);
-      color.set(on ? '#ffffff' : colorOf(n)); block(c, on ? 0.44 : full ? 0.2 : 0.37);
+      const n = r.number(i), on = pointed(i, -1), full = marked(i, -1) === n && !on, size = on ? 0.33 : full ? 0.19 : 0.29;
+      quad([[c.x, c.y, c.z], [c.x, c.y, c.z], [c.x, c.y, c.z], [c.x, c.y, c.z]], CORNERS.map(([x, y]) => [x * size, y * size]), n, on ? 1 : full ? 0.35 : 0.7);
     }
     const fill = (mesh, list) => { mesh.geometry.dispose(); mesh.geometry = new THREE.BufferGeometry(); for (const [k, a, w] of list) mesh.geometry.setAttribute(k, new THREE.Float32BufferAttribute(a, w)); };
     fill(this.digits, [['position', pos, 3], ['uv', uv, 2], ['off', off, 2], ['dim', dim, 1]]); this.digits.geometry.setIndex(idx);
-    fill(this.glass, [['position', wall, 3], ['color', tint, 3]]); fill(this.rims, [['position', rim, 3], ['color', rimTint, 3]]);
   }
 
   // --- Turning -------------------------------------------------------------------------------

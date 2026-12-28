@@ -4,7 +4,7 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 
 ## How to play
 - **Tap** a block to dig, **hold** it (or right-click) to mark it as a gem, **drag** to turn the rock, **pinch** or scroll to zoom.
-- A dug block turns into a **glass block with a number** that always faces you: the gem blocks hidden in the 26 blocks around it, corners too, as in minesweeper. A 0 opens all of them.
+- A dug block leaves a **number** that always faces you: the gem blocks hidden in the 26 blocks around it, corners too, as in minesweeper. A 0 opens all of them.
 - **Tap a number** to see just the blocks it counts, and tap outside to go back. When all its gems are marked, a tap digs the rest.
 - Dig the rock at all sides of a gem and it **comes loose** by itself. Hit it before that and it **breaks**. Freed gems lower the numbers around them, and a number that reaches 0 opens all around it, so one gem can set off a chain.
 - **LOOK IN** takes layers off the side you see, to read what is inside. **HINT** shows a move that the numbers prove, and why.

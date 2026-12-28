@@ -163,7 +163,7 @@ function look(i) {
 }
 function tell() {
   const w = site.piece ? 'gem block' : 'gem', n = rock.number(view.focus), zone = rock.zone(view.focus), marks = zone.filter((j) => rock.mark[j]).length;
-  say(`${n === 1 ? '<b class="flag">1 ${w}</b> is' : `<b class="flag">${n} ${w}s</b> are`} in ${zone.length === 1 ? 'this block' : `these ${zone.length} blocks`}. ${marks === n ? 'Tap the number to dig the rest.' : 'Tap outside to go back.'}`);
+  say(`${n === 1 ? `<b class="flag">1 ${w}</b> is` : `<b class="flag">${n} ${w}s</b> are`} in ${zone.length === 1 ? 'this block' : `these ${zone.length} blocks`}. ${marks === n ? 'Tap the number to dig the rest.' : 'Tap outside to go back.'}`);
 }
 
 function act(ev, first) {

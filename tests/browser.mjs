@@ -104,7 +104,7 @@ await t.touch('touchStart', [200, 400]); for (let x = 0; x < 8; x++) { await t.t
 assert.equal((await state(page)).dug, false, 'a drag does not dig'); assert.ok(await page.evaluate(() => blocks.view.yaw) - yaw > 0.4);
 await page.waitForTimeout(500); await page.touchscreen.tap(195, 400); await page.waitForTimeout(1700); await t.shot('lesson'); assert.match(await page.textContent('#say'), /Every number was a block/);
 const die = await page.evaluate(() => { for (let i = 0; i < blocks.rock.n; i++) if (blocks.view.numbered(i)) { const s = blocks.view.numberSpot(i); if (s && s.x < 330) return { ...s, i }; } });
-await page.touchscreen.tap(die.x, die.y); await page.waitForTimeout(400); await t.shot('focus'); assert.equal(await page.evaluate(() => blocks.view.focus), die.i); assert.match(await page.textContent('#say'), /these|this/);
+await page.touchscreen.tap(die.x, die.y); await page.waitForTimeout(400); await t.shot('focus'); assert.equal(await page.evaluate(() => blocks.view.focus), die.i); assert.match(await page.textContent('#say'), /^\d+ gems? (is|are) in (these|this)/);
 await page.waitForTimeout(5600); await t.shot('lesson-hint'); await page.evaluate(() => blocks.view.setFocus(-1)); await page.waitForTimeout(700);
 await t.touch('touchStart', [150, 400], [250, 400]); await t.touch('touchMove', [100, 400], [300, 400]); await t.touch('touchEnd');
 assert.ok(await page.evaluate(() => blocks.view.zoom > 1.8)); await page.waitForTimeout(200); await t.shot('zoom'); await page.evaluate(() => { blocks.view.zoom = 1; });

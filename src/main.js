@@ -19,7 +19,7 @@ const SHARD = (on) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path 
 
 // --- What is kept between visits ---------------------------------------------
 const KEY = 'block-sweeper-4', OLD = 'block-sweeper-3';
-let saved = { best: {}, site: 'riverdale', level: 'cadet', sound: true, met: false, run: null };
+let saved = { best: {}, site: 'ferrox', level: 'cadet', sound: true, met: false, run: null };
 try {
   const old = localStorage.getItem(KEY) ? null : JSON.parse(localStorage.getItem(OLD));
   saved = { ...saved, ...JSON.parse(localStorage.getItem(KEY)), ...old };
@@ -185,6 +185,7 @@ const playing = () => game && !game.paused && !game.over;
 function tap(at) {
   if (!playing()) return;
   const { cell, num, face } = at;
+  if (at.near && !rock.zone(num >= 0 ? num : at.hole, at.axis).some((j) => rock.mark[j]) && (view.focus === num && num >= 0 || view.framed.has(at.hole + ':' + at.axis))) return say('That was close to the number. Tap the middle of a block to dig it.');
   if (num >= 0) return number(num);
   if (at.hole >= 0 && site.flat) return number(at.hole, at.axis);
   if (cell < 0) return look(-1);
@@ -194,6 +195,11 @@ function tap(at) {
     if (ev.length) { clearHint(); say(''); view.send(cell, face); view.dirty = true; return act(ev); }
   }
   if (rock.mark[cell]) { say(site.rows ? 'Marked as picture. Hold it to take the mark off.' : 'Marked as a gem. Hold it to take the mark off.'); return; }
+  const sure = rock.sure(cell);
+  if (sure) { // Known already: surely a tap meant for something else.
+    clearHint(); play('flag', 0.6, 0, 0.5); navigator.vibrate?.(15); view.glow.set(cell, ORANGE); view.dirty = true;
+    return say(site.rows ? 'Not dug: only <b class="flag">picture</b> is left in its line. Hold it to mark it.' : `Not dug: the ${sure.n} beside it shows that this is <b class="flag">a gem</b>. Hold it to mark it.`);
+  }
   clearHint(); say('');
   const first = !rock.dug, ev = rock.dig(cell);
   view.send(cell, face); view.dirty = true;
@@ -392,6 +398,16 @@ function setPressed(at, peek) {
   view.pressed = at.cell; view.peek = i < 0 ? null : { at: i, axis: at.axis }; view.dirty = true;
 }
 
+/** What a finger means: a tap on the edge of a block, right beside a number, is for the number. */
+function aim(x, y, at = view.pick(x, y)) {
+  if (site.rows || !rock.dug || game.tool === 'mark' || at.cell < 0 || at.hole >= 0 || rock.mark[at.cell]) return at;
+  const r = Math.min(10, view.blockSize() * 0.18);
+  for (let k = 0; k < 8; k++) {
+    const p = view.pick(x + r * Math.cos(k * Math.PI / 4), y + r * Math.sin(k * Math.PI / 4)), i = p.num >= 0 ? p.num : p.hole;
+    if (i >= 0 && rock.number(i, p.axis)) return { ...p, near: true };
+  }
+  return at;
+}
 function down(e) {
   wake(SOUNDS);
   if (!playing()) return;
@@ -399,8 +415,8 @@ function down(e) {
   $('stage').setPointerCapture?.(e.pointerId);
   view.spin.set(0, 0); view.held = true;
   if (fingers.size > 1) { press = null; setPressed(NOWHERE); pinch = middle(); return; }
-  const at = view.pick(e.clientX, e.clientY);
-  press = { id: e.pointerId, x: e.clientX, y: e.clientY, at, t: performance.now(), moved: false, right: e.button === 2, done: false };
+  const raw = view.pick(e.clientX, e.clientY), at = aim(e.clientX, e.clientY, raw);
+  press = { raw, id: e.pointerId, x: e.clientX, y: e.clientY, at, t: performance.now(), moved: false, right: e.button === 2, done: false };
   setPressed(at, e.pointerType === 'mouse');
 }
 function move(e) {
@@ -421,7 +437,7 @@ function up(e) {
   const p = press; press = null;
   if (!p || p.id !== e.pointerId || p.done || e.type === 'pointercancel') return;
   if (p.moved) { if (performance.now() - p.last > 70) view.spin.set(0, 0); return; }
-  if (p.right) mark(p.at.cell); else tap(p.at);
+  if (p.right) mark(p.raw.cell); else tap(p.at);
 }
 const zoom = (k) => { view.zoom = Math.max(1, Math.min(site.rows ? 5 : 3, view.zoom * k)); };
 function holding() {
@@ -429,7 +445,7 @@ function holding() {
   if (performance.now() - press.t > 110) setPressed(press.at, true);
   if (performance.now() - press.t < HOLD * 1000) return;
   press.done = true; setPressed(NOWHERE);
-  if (press.at.cell >= 0) { mark(press.at.cell); if (site.rows) press.paint = rock.mark[press.at.cell]; } else if (press.at.num >= 0) number(press.at.num);
+  if (press.raw.cell >= 0) { mark(press.raw.cell); if (site.rows) press.paint = rock.mark[press.raw.cell]; } else if (press.raw.num >= 0) number(press.raw.num);
 }
 
 // The slider that takes layers off.
@@ -521,6 +537,6 @@ async function boot() {
   showPick();
   requestAnimationFrame(frame);
   // For the tests in tests/browser.mjs.
-  window.blocks = { get rock() { return rock; }, get game() { return game; }, view, tap, mark, hint, choose: (id, l) => { if (l) level = LEVELS.find((x) => x.id === l); choose(SITES.find((q) => q.id === id)); }, start };
+  window.blocks = { aim, get rock() { return rock; }, get game() { return game; }, view, tap, mark, hint, choose: (id, l) => { if (l) level = LEVELS.find((x) => x.id === l); choose(SITES.find((q) => q.id === id)); }, start };
 }
 boot();

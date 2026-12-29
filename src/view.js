@@ -413,6 +413,8 @@ export class View {
     return at;
   }
   project(v) { const p = v.clone().project(this.camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; }
+  /** How wide a block in the middle of the rock is on the screen, in pixels. */
+  blockSize() { const a = this.project(V(0, 0, 0).applyMatrix4(this.turn.matrixWorld)), b = this.project(V(0, 0, 0).applyMatrix4(this.turn.matrixWorld).add(V(1, 0, 0).applyQuaternion(this.camera.quaternion))); return Math.hypot(a.x - b.x, a.y - b.y); }
   /** Where a block shows on the screen, on a face that can be tapped, or null. */
   spot(i) {
     const eye = this.eye();

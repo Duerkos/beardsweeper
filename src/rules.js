@@ -190,6 +190,9 @@ export class Rock {
     return list;
   }
 
+  /** The one number in sight that already proves that a block is a gem, or undefined. */
+  sure(i) { return this.dug ? this.facts().find((f) => f.at >= 0 && f.cells.length === f.n && f.cells.includes(i)) : undefined; }
+
   /** One round of plain rules. tell(cell, value, why, clues) for each find;
    *  false if the values cannot be. */
   _round(val, facts, tell) {

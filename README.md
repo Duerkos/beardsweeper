@@ -5,7 +5,8 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 ## How to play
 - **Tap** a block to dig, **hold** it (or right-click) to mark it as a gem, **drag** to turn the rock, **pinch** or scroll to zoom.
 - A dug block leaves a **number** that always faces you: the gem blocks hidden in the 26 blocks around it, corners too, as in minesweeper. A 0 opens all of them.
-- **Tap a number** to see just the blocks it counts, and tap outside to go back. When all its gems are marked, a tap digs the rest.
+- **Tap a number** to see just the blocks it counts, and tap outside to go back. When all its gems are marked, a tap digs the rest. A tap that just misses a number still counts as a tap on it.
+- **No silly breaks:** a block that a single number already proves to be a gem does not dig on a tap.
 - A marked block turns completely **ruby red**, and nothing else in the game is red.
 - Dig the rock at all sides of a gem and it **comes loose** by itself. Hit it before that and it **breaks**. Freed gems lower the numbers around them, and a number that reaches 0 opens all around it, so one gem can set off a chain.
 - **LOOK IN** takes layers off the side you see, to read what is inside. **HINT** shows a move that the numbers prove, and why.
@@ -13,11 +14,11 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 
 | Rock | Its rule |
 |---|---|
-| Riverdale | The classic: a number counts the gems in the 26 blocks around it |
-| Glacia | Straight lines: a number counts the gems along the six straight lines from it, all the way through the ice |
 | Ferrox | Surface numbers: every side of the cube is a normal minesweeper board, and a number counts the 8 blocks around it on that side. Open all the safe blocks and the shell comes off, with the next cube under it |
 | Prisma | Colour count: the classic numbers, and each of the six colours hides the same number of gems. The coloured buttons count them, and show one colour alone |
+| Riverdale | The classic: a number counts the gems in the 26 blocks around it |
 | Onyx | Picross 3D: a picture hides in the rock. A number counts its blocks in the line behind it: plain is one piece, in a circle two pieces, in a square three or more. Tap a number to clear a line whose blocks are marked, or to mark a line that is all picture; hold and slide to mark many. A picture block that is dug cracks. A line without a number gives no clue. The ? button explains it all with drawings |
+| Glacia | Straight lines: a number counts the gems along the six straight lines from it, all the way through the ice |
 
 Onyx has 12 pictures of 5 by 5 (Cadet), 10 of 10 by 10 (Miner) and 6 of 15 by 15 (Foreman).
 

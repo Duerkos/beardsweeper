@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SITES, LEVELS, rockOf } from '../src/sites.js';
+const S = Object.fromEntries(SITES.map((s) => [s.id, s]));
 import { PICTURES } from '../src/pictures.js';
 import { Picross } from '../src/picross.js';
 
@@ -27,7 +28,7 @@ for (const site of SITES.filter((s) => !s.rows)) for (const level of LEVELS) tes
 });
 
 test('a gem breaks when hit early, and comes loose with no rock on it', () => {
-  const r = rockOf(SITES[1], LEVELS[1], 9); r.dig(starts(r)[0]);
+  const r = rockOf(S.glacia, LEVELS[1], 9); r.dig(starts(r)[0]);
   const p = r.pieces.findIndex((q) => !q.state && q.cells.some((i) => !r.open[i]));
   const ev = r.dig(r.pieces[p].cells.find((i) => !r.open[i]));
   assert.equal(ev[0].type, 'break'); assert.equal(r.broken, 1);
@@ -37,7 +38,7 @@ test('a gem breaks when hit early, and comes loose with no rock on it', () => {
 
 test('any order of play stays fair, also with broken gems and wrong marks', () => {
   for (let k = 0; k < 25; k++) {
-    const r = rockOf(SITES[k % 5], LEVELS[1 + (k % 2)], k + 400), s = starts(r);
+    const r = rockOf(S[['riverdale', 'glacia', 'ferrox', 'prisma', 'onyx'][k % 5]], LEVELS[1 + (k % 2)], k + 400), s = starts(r);
     r.dig(s[k % s.length]);
     let a = k * 7919 + 1; const rnd = (n) => (a = (a * 48271) % 2147483647) % n;
     for (let m = 0; m < 6 && !r.done; m++) { const t = [...Array(r.n).keys()].filter((i) => r.geo.nb[i].length < 6); r.dig(t[rnd(t.length)]); }
@@ -48,16 +49,16 @@ test('any order of play stays fair, also with broken gems and wrong marks', () =
 });
 
 test('a wrong mark is told, and a game can be kept', () => {
-  const r = rockOf(SITES[2], LEVELS[1], 21); r.dig(starts(r)[4]);
+  const r = rockOf(S.ferrox, LEVELS[1], 21); r.dig(starts(r)[4]);
   const safe = [...Array(r.n).keys()].find((i) => !r.open[i] && !r.gem[i]);
   r.toggle(safe); assert.equal(r.hint().kind, 'wrong');
-  const q = rockOf(SITES[2], LEVELS[1], 21);
+  const q = rockOf(S.ferrox, LEVELS[1], 21);
   assert.ok(q.load(JSON.parse(JSON.stringify(r.save()))));
   assert.deepEqual([...q.open], [...r.open]); assert.deepEqual([...q.gem], [...r.gem]); assert.deepEqual(q.hint(), r.hint());
 });
 
 test('surface numbers: each side is a normal board, and a solved shell shows the next', () => {
-  const r = rockOf(SITES[2], LEVELS[1], 5), mid = r.geo.at(2, 4, 2); r.dig(mid);
+  const r = rockOf(S.ferrox, LEVELS[1], 5), mid = r.geo.at(2, 4, 2); r.dig(mid);
   assert.ok(r.now === 0 && r.planes(mid).length === 1 && r.planes(r.geo.at(0, 4, 0)).length === 3);
   assert.equal(r.around(mid, 1).length, 8); assert.ok(r.around(mid, 1).every((j) => r.geo.pos[j][1] === 4));
   let guard = 0, seen = new Set();
@@ -68,22 +69,22 @@ test('surface numbers: each side is a normal board, and a solved shell shows the
 const solve = (r, look) => { let g = 0; while (!r.done && g++ < 900) { look?.(r); const h = r.hint(); if (h.kind === 'mark') r.toggle(h.cells[0]); else r.dig(h.cells[0]); } assert.ok(r.done); };
 
 test('Glacia counts in straight lines only', () => {
-  const r = rockOf(SITES[1], LEVELS[1], 5), mid = r.geo.at(2, 2, 2);
+  const r = rockOf(S.glacia, LEVELS[1], 5), mid = r.geo.at(2, 2, 2);
   assert.equal(r.around(mid).length, 12);
   assert.ok(r.around(mid).every((j) => r.geo.pos[j].filter((v) => v === 2).length === 2));
 });
 
 test('Prisma hides as many gems in every colour', () => {
   for (const [k, level] of LEVELS.entries()) {
-    const r = rockOf(SITES[3], level, 40 + k), per = SITES[3].per[level.id]; r.dig(starts(r)[3]);
+    const r = rockOf(S.prisma, level, 40 + k), per = S.prisma.per[level.id]; r.dig(starts(r)[3]);
     for (let c = 0; c < 6; c++) assert.equal(r.pieces.filter((p) => r.color[p.cells[0]] === c).length, per);
-    assert.deepEqual(rockOf(SITES[3], level, 40 + k).color, r.color);
+    assert.deepEqual(rockOf(S.prisma, level, 40 + k).color, r.color);
   }
 });
 
 test('Onyx: every picture can be found one line at a time, with true numbers and nothing cracked', () => {
   for (const level of LEVELS) PICTURES[level.id].forEach((p, k) => {
-    const r = rockOf(SITES[4], level, k), at = (x, y, z) => r.gem[r.geo.at(x, y, z)], [w, h, d] = r.geo.size;
+    const r = rockOf(S.onyx, level, k), at = (x, y, z) => r.gem[r.geo.at(x, y, z)], [w, h, d] = r.geo.size;
     for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) assert.equal(Array.from({ length: d }, (_, z) => at(x, y, z)).some(Boolean), p.art[h - 1 - y][x] !== '.', p.name + ' looks like its drawing');
     for (const l of r.lines) { const t = l.cells.map((i) => r.gem[i]).join(''); assert.equal(l.n, t.replaceAll('0', '').length); assert.equal(l.kind, Math.min(3, (t.match(/1+/g) || []).length)); }
     let guard = 0;
@@ -93,11 +94,22 @@ test('Onyx: every picture can be found one line at a time, with true numbers and
 });
 
 test('Onyx: a number digs or marks the rest of its line, and a picture block only cracks', () => {
-  const r = new Picross(SITES[4], LEVELS[0], 0, ''), l = r.lines.find((q) => q.n && q.n < q.cells.length), i = l.cells[0], gems = l.cells.filter((c) => r.gem[c]);
+  const r = new Picross(S.onyx, LEVELS[0], 0, ''), l = r.lines.find((q) => q.n && q.n < q.cells.length), i = l.cells[0], gems = l.cells.filter((c) => r.gem[c]);
   assert.deepEqual(r.chord(i, l.axis), []);
   for (const c of gems) r.toggle(c);
   assert.equal(r.chord(i, l.axis).filter((e) => e.type === 'open').length, l.cells.length - l.n); assert.ok(gems.every((c) => !r.open[c]));
   for (const c of gems) r.toggle(c);
   assert.equal(r.chord(gems[0], l.axis)[0].type, 'marks'); assert.ok(gems.every((c) => r.mark[c]));
   r.toggle(gems[0]); assert.equal(r.dig(gems[0])[0].type, 'crack'); assert.ok(r.broken === 1 && r.mark[gems[0]] && !r.open[gems[0]]);
+});
+
+test('one number is enough to be sure of a gem', () => {
+  const r = rockOf(S.riverdale, LEVELS[0], 3); r.dig(0);
+  for (let i = 0; i < r.n; i++) if (!r.open[i]) {
+    const by = r.field.some((j) => r.open[j] && r.around(j).includes(i) && r.zone(j).length === r.number(j));
+    assert.equal(!!r.sure(i), by); if (by) assert.ok(r.gem[i]);
+  }
+  const p = rockOf(S.onyx, LEVELS[0], 0); let sure = 0;
+  for (let i = 0; i < p.n; i++) if (p.sure(i)) { sure++; assert.ok(p.gem[i]); }
+  assert.ok(sure > 0);
 });

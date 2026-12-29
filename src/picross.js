@@ -96,6 +96,8 @@ export class Picross extends Rock {
     for (const m of fills(l.cells.length, l.n, l.kind)) if ((m & gem) === gem && !(m & rock)) { all &= m; some |= m; }
     return l.cells.flatMap((c, k) => (known >> k & 1 ? [] : all >> k & 1 ? [[c, GEM]] : some >> k & 1 ? [] : [[c, ROCK]]));
   }
+  /** A line with a number where only picture blocks are left. */
+  sure(i) { return [0, 1, 2].map((a) => this.line(i, a)).find((l) => l.shown && l.n && this.zone(i, l.axis).length === l.n); }
   /** Can it all be found out, one line at a time? Gives the rounds it takes, or 0. */
   solve() {
     const val = new Uint8Array(this.n); let todo = new Set(this.lines.keys()), rounds = 0;

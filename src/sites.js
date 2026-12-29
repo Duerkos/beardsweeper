@@ -9,24 +9,24 @@ import { Picross } from './picross.js';
 // dig of a lesson.
 const CUBES = { cadet: [4, 4, 4], miner: [5, 5, 5], foreman: [6, 6, 6] };
 export const SITES = [
-  { id: 'riverdale', name: 'Riverdale', tag: 'The classic', gems: 0.12, kind: Rock, size: CUBES,
-    rule: 'Minesweeper in 3D: a number counts the gems in all the blocks around it, corners too.',
-    how: 'A dug block turns into a number: the gems hidden in all the blocks around it, corners too.', where: 'around it',
-    meet: 'Every number was a block. It counts the gems in all the blocks around it.' },
-  { id: 'glacia', name: 'Glacia', tag: 'Straight lines', gems: 0.23, kind: Sight, size: CUBES,
-    rule: 'Numbers see through the ice, but only in straight lines: left, right, up, down, front and back, all the way to the edge. Nothing diagonal counts.',
-    how: 'A dug block turns into a number: the gems in the straight lines from it, in all six directions, all the way through the ice.', where: 'in its lines',
-    meet: 'Every number was a block. It counts the gems in straight lines from it, all the way through.' },
   { id: 'ferrox', name: 'Ferrox', tag: 'Surface numbers', gems: 0.17, kind: Shells, flat: true, size: CUBES,
     rule: 'Every side is a normal minesweeper board: a number counts the 8 blocks around it on that side. Open all the safe blocks and the shell comes off, with the next cube under it.',
     how: 'A dug block turns into a number: the gems in the 8 blocks around it on that side.', where: 'around it on that side',
     meet: 'Each side is a minesweeper board. A number counts the 8 blocks around it there.' },
   { id: 'prisma', name: 'Prisma', tag: 'Colour count', kind: Colors, per: { cadet: 1, miner: 2, foreman: 4 }, size: CUBES,
-    rule: 'Numbers work as in Riverdale, and every colour hides the same number of gems. Found them all in one colour? The rest of it is safe.',
+    rule: 'A number counts the gems in all the blocks around it, corners too, and every colour hides the same number of gems. Found them all in one colour? The rest of it is safe.',
     how: 'A dug block turns into a number: the gems hidden in all the blocks around it, corners too. The coloured buttons show how many gems each colour still hides. Tap one to see just that colour.', where: 'around it',
     meet: 'Numbers count the gems around them. The buttons above count the gems in each colour.' },
+  { id: 'riverdale', name: 'Riverdale', tag: 'The classic', gems: 0.12, kind: Rock, size: CUBES,
+    rule: 'Minesweeper in 3D: a number counts the gems in all the blocks around it, corners too.',
+    how: 'A dug block turns into a number: the gems hidden in all the blocks around it, corners too.', where: 'around it',
+    meet: 'Every number was a block. It counts the gems in all the blocks around it.' },
   { id: 'onyx', name: 'Onyx', tag: 'Picross 3D', kind: Picross, rows: true, size: { cadet: [5, 5, 3], miner: [10, 10, 4], foreman: [15, 15, 5] },
     rule: 'A picture made of blocks hides in the rock. Numbers count its blocks, line by line. Dig away all the rest. The ? button explains every kind of number.', where: 'in its line' },
+  { id: 'glacia', name: 'Glacia', tag: 'Straight lines', gems: 0.23, kind: Sight, size: CUBES,
+    rule: 'Numbers see through the ice, but only in straight lines: left, right, up, down, front and back, all the way to the edge. Nothing diagonal counts.',
+    how: 'A dug block turns into a number: the gems in the straight lines from it, in all six directions, all the way through the ice.', where: 'in its lines',
+    meet: 'Every number was a block. It counts the gems in straight lines from it, all the way through.' },
 ];
 export const rockOf = (site, ...a) => new site.kind(site, ...a);
 // gems: more or fewer of them. think: may a move need two numbers together?

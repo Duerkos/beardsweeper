@@ -70,6 +70,12 @@ h2 { font-weight: normal; font-size: 24px; line-height: 1.1; }
 #t-body { font-size: 16px; } #t-body p { margin: 0 0 9px; }
 #t-body .score { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 8px 0; }
 #t-body .score.no { color: #7d89a6; } #t-body .stars { display: flex; justify-content: center; margin-bottom: 10px; } #t-body .stars svg { width: 44px; height: 44px; }
+#help { font-size: 24px; color: var(--gold); justify-content: center; }
+.rule { border-top: 1px solid var(--line); padding: 6px 0 7px; font-size: 15px; line-height: 19px; } #t-body .rule p { margin: 4px 0 0; } #t-body b { font-weight: normal; color: var(--gold); }
+.line { display: flex; gap: 3px; } .line i { width: 28px; height: 28px; border-radius: 4px; display: grid; place-items: center; font-style: normal; font-size: 18px; }
+.line .num { background: #46587f; box-shadow: inset 2px 2px 0 #7286b4, inset -2px -2px 0 #26324f; margin-right: 12px; font-size: 19px; position: relative; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
+.line .num::after { content: ''; position: absolute; inset: 2px; } .line .ring::after { border: 2px solid #fff; border-radius: 50%; } .line .box::after { border: 2px solid #fff; } .line .ring, .line .box { font-size: 14px; }
+.line .pic { background: #ff1744; box-shadow: inset 2px 2px 0 #ff8fa6, inset -2px -2px 0 #7a0022; } .line .dug { border: 2px dashed #3d4a6b; } .line .what { background: #2c3752; color: var(--soft); }
 #t-buttons { margin-top: 12px; }
 
 @media (max-height: 700px) and (orientation: portrait) { #gap { min-height: 90px; } #p-rule { margin: 4px 0 8px; } .big { height: 50px; } .tool { height: 58px; } h1 { font-size: 30px; } }

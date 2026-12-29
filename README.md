@@ -17,7 +17,7 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 | Glacia | Straight lines: a number counts the gems along the six straight lines from it, all the way through the ice |
 | Ferrox | Surface numbers: every side of the cube is a normal minesweeper board, and a number counts the 8 blocks around it on that side. Open all the safe blocks and the shell comes off, with the next cube under it |
 | Prisma | Colour count: the classic numbers, and each of the six colours hides the same number of gems. The coloured buttons count them, and show one colour alone |
-| Onyx | Picross 3D: a picture hides in the rock. A number counts its blocks in the line behind it: plain is one piece, in a circle two pieces, in a square three or more. Tap a number to clear a line whose blocks are marked, or to mark a line that is all picture; hold and slide to mark many. A picture block that is dug cracks |
+| Onyx | Picross 3D: a picture hides in the rock. A number counts its blocks in the line behind it: plain is one piece, in a circle two pieces, in a square three or more. Tap a number to clear a line whose blocks are marked, or to mark a line that is all picture; hold and slide to mark many. A picture block that is dug cracks. A line without a number gives no clue. The ? button explains it all with drawings |
 
 Onyx has 12 pictures of 5 by 5 (Cadet), 10 of 10 by 10 (Miner) and 6 of 15 by 15 (Foreman).
 

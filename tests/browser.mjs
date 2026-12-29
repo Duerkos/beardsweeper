@@ -24,12 +24,12 @@ async function open(width, height, scale = 2) {
   /** Turns the rock until a block can be tapped, and gives the place. */
   const find = async (cell) => {
     for (let k = 0; k < 8; k++) {
-      const at = await page.evaluate((i) => { const s = blocks.view.spot(i), f = blocks.view.free; return s && s.y > f.y && s.y < f.y + f.h && [-3, 3].every((d) => document.elementFromPoint(s.x + d, s.y + d)?.id === 'stage') ? s : null; }, cell);
+      const at = await page.evaluate((i) => { const s = blocks.view.spot(i), f = blocks.view.free; return s && s.y > f.y && s.y < f.y + f.h && [-3, 3].every((d) => { const e = document.elementFromPoint(s.x + d, s.y + d), k = document.getElementById('knob').getBoundingClientRect(); return e?.id === 'stage' || (e?.closest('#slice') && !(s.x > k.left - 8 && s.x < k.right + 8 && s.y > k.top - 10 && s.y < k.bottom + 10)); }) ? s : null; }, cell);
       if (at) return at;
       // Buried: a tap on a number near it leaves only the blocks around that number.
       await page.evaluate(([i, k]) => { const r = blocks.rock, v = blocks.view, near = [...r.open.keys()].filter((j) => r.open[j] && !r.site.flat && !r.site.rows && r.number(j) && r.around(j).includes(i)); v.setFocus(k > 0 && near.length ? near[k % near.length] : -1); v.reveal([i], []); }, [cell, k]); await page.waitForFunction(() => !blocks.view.target); await page.waitForTimeout(60);
     }
-    throw new Error('could not reach block ' + cell);
+    throw new Error('could not reach block ' + cell + ': ' + JSON.stringify(await page.evaluate((i) => { const v = blocks.view, s = v.spot(i); return { spot: s, on: s && document.elementFromPoint(s.x, s.y)?.id, free: v.free, yaw: v.yaw, pitch: v.pitch, cut: v.cut, seed: blocks.rock.saved?.seed }; }, cell)));
   };
   return { page, touch, hold, find, shot: (name) => page.screenshot({ path: path.join(shots, name + '.png') }) };
 }
@@ -42,7 +42,12 @@ async function play(t, id, level = id === 'onyx' ? 'cadet' : 'miner') {
   await page.evaluate(([p, l]) => blocks.choose(p, l), [id, level]);
   await page.waitForTimeout(250); await t.shot(`menu-${id}`);
   await page.tap('#go');
-  if (await page.locator('#panel').isVisible()) await page.locator('#t-buttons button').nth(1).tap();
+  if (id === 'onyx') { // The rules come first, once.
+    assert.equal(await page.textContent('#t-title'), 'The numbers'); await t.shot('rules-1'); await page.locator('#t-buttons button').first().tap();
+    await page.waitForTimeout(100); assert.equal(await page.textContent('#t-title'), 'Digging'); await t.shot('rules-2'); await page.locator('#t-buttons button').first().tap(); await page.waitForTimeout(100);
+    assert.equal((await state(page)).panel, false);
+    await page.tap('#help'); await page.waitForTimeout(100); assert.ok((await state(page)).panel); await page.locator('#t-buttons button').first().tap(); await page.waitForTimeout(100); await page.locator('#t-buttons button').first().tap(); await page.waitForTimeout(100); assert.equal((await state(page)).panel, false);
+  } else if (await page.locator('#panel').isVisible()) await page.locator('#t-buttons button').nth(1).tap();
   if (id === 'onyx') await t.shot('onyx-start');
   const first = id === 'onyx' ? null : await page.evaluate(() => { const f = blocks.view.free; for (let k = 0; k < 60; k++) { const x = f.x + f.w / 2 + k * 2, y = f.y + f.h / 2, at = blocks.view.pick(x, y); if (at.cell >= 0) return [x, y]; } });
   await page.waitForTimeout(400); if (first) await page.touchscreen.tap(...first); await page.waitForTimeout(200); await settle(page);
@@ -92,6 +97,7 @@ for (const id of (process.argv[2] || 'riverdale,glacia,ferrox,prisma,onyx').spli
 
 // Losing: hit three gems, then dig on. A mark guards a block.
 await page.evaluate(() => { blocks.choose('riverdale', 'miner'); blocks.start(true); });
+if ((await state(page)).panel) await page.locator('#t-buttons button').nth(1).tap();
 await page.waitForTimeout(300); await page.touchscreen.tap(195, 400); await page.waitForTimeout(300); await settle(page);
 const gem = () => page.evaluate(() => { const r = blocks.rock; return r.gem.findIndex((g, i) => g && !r.open[i] && r.geo.nb[i].length < 6); });
 let g = await gem(), at = await t.find(g);
@@ -141,6 +147,11 @@ assert.ok(await page.evaluate(() => blocks.view.zoom > 1.8)); await page.waitFor
 const bar = await page.locator('#track').boundingBox(), bx = bar.x + bar.width / 2;
 await t.touch('touchStart', [bx, bar.y + 12]); await t.touch('touchMove', [bx, bar.y + bar.height * 0.5]); await t.touch('touchEnd'); await page.waitForTimeout(250);
 assert.ok((await state(page)).cut > 0, 'the slider takes layers off'); await t.shot('look-in'); console.log('ok drag, pinch, slider, lesson');
+await t.touch('touchStart', [bx, bar.y + bar.height * 0.5]); await t.touch('touchMove', [bx, bar.y]); await t.touch('touchEnd'); await page.evaluate(() => blocks.view.setCut(0));
+// The rock under the slider can still be tapped.
+await page.evaluate(() => { blocks.view.zoom = 2.2; }); await page.waitForTimeout(500);
+const under = await page.evaluate(([x, y]) => blocks.view.pick(x, y).cell, [bx, bar.y + bar.height * 0.7]); assert.ok(under >= 0);
+await t.hold(bx, bar.y + bar.height * 0.7); assert.equal(await page.evaluate((i) => blocks.rock.mark[i], under), 1); assert.equal((await state(page)).cut, 0); await page.evaluate(() => { blocks.view.zoom = 1; }); console.log('ok the rock under the slider');
 await page.tap('#menu'); await page.waitForTimeout(250); await t.shot('menu-panel'); assert.ok((await state(page)).panel, 'the menu opens');
 await page.locator('#t-buttons button').nth(0).tap();
 // A finger that rests on a wall shows what its number counts, and digs nothing if it slides off.
@@ -155,6 +166,7 @@ for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) {
   const v = await open(w, h, 1); await v.page.waitForTimeout(400); await v.shot(`menu-${w}`);
   await v.page.evaluate((w) => { blocks.choose(w > 800 ? 'riverdale' : 'ferrox', 'foreman'); blocks.start(true); document.getElementById('panel').hidden = true; blocks.game.paused = false; }, w);
   await v.page.waitForTimeout(300); await v.page.evaluate(() => { const r = blocks.rock; blocks.tap({ cell: [...r.gem.keys()].filter((i) => r.geo.nb[i].length < 6).at(-1), num: -1, face: 2 }); });
+  if (w === 360) { await v.page.evaluate(() => { blocks.choose('onyx', 'cadet'); blocks.start(true); }); await v.page.waitForTimeout(200); await v.shot('rules-360'); assert.ok(await v.page.evaluate(() => { const c = document.querySelector('#panel .card'); return c.scrollHeight <= c.clientHeight + 1; }), 'the rules fit a small screen'); await v.page.evaluate(() => { const b = document.querySelector('#panel .card'); b.scrollTop = 9999; }); await v.shot('rules-360-end'); await v.page.locator('#t-buttons button').first().tap(); await v.page.waitForTimeout(100); await v.page.locator('#t-buttons button').nth(1).tap(); await v.page.waitForTimeout(900); await v.shot('rules-360-lesson'); continue; }
   await v.page.waitForTimeout(1200); await v.page.evaluate(() => blocks.hint()); await v.page.waitForTimeout(900); await v.shot(`dig-${w}`);
 }
 await browser.close();

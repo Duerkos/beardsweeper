@@ -101,15 +101,38 @@ function panel(title, body, buttons) {
   $('panel').hidden = false;
 }
 
-const HOW = () => `<p><b>Tap</b> a block to dig, <b>hold</b> it to mark it as a gem. <b>Drag</b> to turn the rock, pinch to zoom.</p>
-<p>${site.how}${site.rows ? '' : ' Tap a number to see just the blocks it counts. When its gems are marked, a tap digs the rest.'}</p>
-<p>${site.rows ? 'When all the rock around the picture is gone, you have found it. A picture block that you dig cracks.' : (site.flat ? 'When every safe block is open, the gems come loose with the shell' : 'A gem comes loose when all the rock at its sides is dug') + '. Hit it before that and it breaks.'}</p>`;
+const HOW = () => (site.rows ? RULES[1][1] : `<p><b>Tap</b> a block to dig, <b>hold</b> it to mark it as a gem. <b>Drag</b> to turn the rock, pinch to zoom.</p>
+<p>${site.how} Tap a number to see just the blocks it counts. When its gems are marked, a tap digs the rest.</p>
+<p>${site.flat ? 'When every safe block is open, the gems come loose with the shell' : 'A gem comes loose when all the rock at its sides is dug'}. Hit it before that and it breaks.</p>`);
+
+/** The rules of Onyx, with drawn lines of five blocks: # is picture, . is not, ? unknown. */
+const line = (sign, kind, cells, title, text) => `<div class="rule"><div class="line"><i class="num ${kind}">${sign ? `<span style="color:${sign === '2' ? '#8dff7a' : sign === '3' ? '#ffc23d' : '#fff'}">${sign}</span>` : ''}</i>${[...cells].map((c) => `<i class="${c === '#' ? 'pic' : c === '?' ? 'what' : 'dug'}">${c === '?' ? '?' : ''}</i>`).join('')}</div><p><b>${title}</b> ${text}</p></div>`;
+const RULES = [
+  ['The numbers', `<p>A number counts the picture blocks in the whole line behind it.</p>
+${line('3', '', '.###.', 'Plain:', 'all in one piece.')}
+${line('3', 'ring', '##.#.', 'Circle:', 'in two pieces.')}
+${line('3', 'box', '#.#.#', 'Square:', 'in three or more.')}
+${line('0', '', '.....', 'Zero:', 'dig the whole line.')}
+${line('', '', '?????', 'No number:', 'no clue. It is not a zero: any of these can be picture, or none. The lines that cross it tell you.')}`],
+  ['Digging', `<p><b>Tap</b> a block to dig it. If it was part of the picture it cracks, but it stays.</p>
+<p><b>Hold</b> a block to mark it as picture. Keep holding and slide to mark more.</p>
+<p><b>Tap a number</b> when all its blocks are marked, and the rest of its line is dug. When only its blocks are left, the tap marks them.</p>
+<p>A number goes away when nothing is left to do in its line.</p>
+<p><b>Drag</b> to turn the rock, <b>pinch</b> to zoom. You never have to guess.</p>`],
+];
+/** Shows the rules, one page after the other, and then the last buttons. */
+function rules(last) {
+  if (!game || game.over) return;
+  game.paused = true; saved.rules = true; save();
+  const page = (k) => panel(...RULES[k], k ? [...last, ['Back', () => page(0), true]] : [['Next', () => page(1)]]);
+  page(0); $('panel').firstElementChild.scrollTop = 0;
+}
 
 function menu() {
   if (!game || game.over) return;
   game.paused = true;
   const go = () => { game.paused = false; };
-  panel(site.name, HOW(), [['Keep digging', go], [saved.sound ? 'Sound: on' : 'Sound: off', () => { saved.sound = !saved.sound; setSound(saved.sound); save(); menu(); }, true], ['Start again', () => start(true), true], ['Rocks', showPick, true]]);
+  panel(site.name, HOW(), [['Keep digging', go], ...(site.rows ? [['The numbers', () => rules([['Keep digging', go]]), true]] : []), [saved.sound ? 'Sound: on' : 'Sound: off', () => { saved.sound = !saved.sound; setSound(saved.sound); save(); menu(); }, true], ['Start again', () => start(true), true], ['Rocks', showPick, true]]);
 }
 
 // --- One rock ------------------------------------------------------------------
@@ -123,17 +146,20 @@ function start(fresh) {
   game.shown = rock.saved;
   view.show(rock); view.yaw = site.rows ? -0.42 : -0.62; view.pitch = site.rows ? 0.36 : 0.5; view.idleSpin = 0; view.spin.set(0, 0); view.target = null;
   view.dwarf.visible = view.perch.visible = true; view.dwarf.cheer = 0;
-  $('name').textContent = site.name; $('gemicon').style.color = RUBY; $('colors').hidden = !rock.color;
+  $('name').textContent = site.name; $('gemicon').style.color = RUBY; $('colors').hidden = !rock.color; $('help').hidden = !site.rows;
   setTool('dig'); layout(); hud();
-  if (run) say('');
+  if (site.rows) {
+    const go = () => { game.paused = false; say(run ? '' : START); };
+    if (saved.rules) go(); else rules([['Dig', go], ['Show me how', () => { go(); game.lesson = LESSON; hint(true); }, true]]);
+  } else if (run) say('');
   else if (!saved.met) {
     saved.met = true; save(); game.paused = true;
-    panel('First dig?', `<p>${site.rows ? 'There is a picture in this rock. Dig away all that is not part of it.' : 'There are gems in this rock. Free them without breaking them.'}</p><p>The first moves can be shown to you.</p>`, [
-      ['Show me', () => { game.paused = false; game.lesson = LESSON; say(START[+!!site.rows][0]); if (site.rows) { game.meet = true; meet(1); } }],
-      ['I know my mines', () => { game.paused = false; say(START[+!!site.rows][1]); }, true]]);
-  } else say(START[+!!site.rows][1]);
+    panel('First dig?', '<p>There are gems in this rock. Free them without breaking them.</p><p>The first moves can be shown to you.</p>', [
+      ['Show me', () => { game.paused = false; game.lesson = LESSON; say('Tap any block. The first dig is always safe.'); }],
+      ['I know my mines', () => { game.paused = false; say('Dig anywhere. The first dig is safe.'); }, true]]);
+  } else say('Dig anywhere. The first dig is safe.');
 }
-const START = [['Tap any block. The first dig is always safe.', 'Dig anywhere. The first dig is safe.'], ['All the numbers are here from the start.', 'Each number counts the picture blocks in the line behind it.']];
+const START = 'Each number counts the picture blocks in the line behind it. <b class="flag">?</b> explains them.';
 
 function hud() {
   $('gemicon').style.display = site.rows ? 'none' : '';
@@ -247,7 +273,7 @@ function act(ev, first) {
 /** The first lesson: what a number means. */
 function meet(after) {
   const g = game, on = () => game === g && g.meet && !g.over;
-  setTimeout(() => { if (on()) say(site.meet + (site.rows ? '' : ' <b class="flag">Tap a number.</b>')); if (site.rows) setTimeout(() => { if (on()) hint(true); }, 5500); }, after * 1000);
+  setTimeout(() => { if (on()) say(site.meet + ' <b class="flag">Tap a number.</b>'); }, after * 1000);
 }
 function lesson(after) {
   if (game.lesson <= 0 || game.meet) return;
@@ -458,7 +484,15 @@ async function boot() {
   s.addEventListener('pointerdown', down); s.addEventListener('pointermove', move); s.addEventListener('pointerup', up); s.addEventListener('pointercancel', up);
   s.addEventListener('pointerleave', () => { if (!fingers.size) setPressed(NOWHERE); });
   s.addEventListener('wheel', (e) => { e.preventDefault(); if (playing()) zoom(Math.exp(-e.deltaY * 0.0012)); }, { passive: false });
-  $('slice').addEventListener('pointerdown', (e) => { $('slice').setPointerCapture(e.pointerId); slide(e); }); $('slice').addEventListener('pointermove', slide);
+  // Where the rock lies under the slider, only the knob takes the finger.
+  let sliding = false;
+  $('slice').addEventListener('pointerdown', (e) => {
+    const k = $('knob').getBoundingClientRect(), on = e.clientX > k.left - 3 && e.clientX < k.right + 3 && e.clientY > k.top - 5 && e.clientY < k.bottom + 5, p = playing() ? view.pick(e.clientX, e.clientY) : NOWHERE;
+    sliding = on || (p.cell < 0 && p.num < 0);
+    if (!sliding) return down(e);
+    $('slice').setPointerCapture(e.pointerId); slide(e);
+  });
+  $('slice').addEventListener('pointermove', (e) => { if (sliding) slide(e); });
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('pointerdown', () => wake(SOUNDS), true);
   addEventListener('resize', layout); addEventListener('pagehide', () => { if (playing()) keep(); });
@@ -471,7 +505,7 @@ async function boot() {
     if (b && document.elementFromPoint(e.clientX, e.clientY)?.closest('button') === b) { since = performance.now(); b.click(); }
   }, true);
   addEventListener('click', (e) => { if (e.isTrusted && performance.now() - since < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
-  $('menu').onclick = menu; $('go').onclick = () => start(false); $('hint').onclick = () => hint(false);
+  $('menu').onclick = menu; $('help').onclick = () => { if (playing()) rules([['Keep digging', () => { game.paused = false; }]]); }; $('go').onclick = () => start(false); $('hint').onclick = () => hint(false);
   $('colors').innerHTML = HUES.map((h, k) => `<button data-k="${k}" style="--c:${h.css}" aria-label="Gems left in ${h.name}"></button>`).join('');
   $('colors').onclick = (e) => { const b = e.target.closest('button'); if (!b || !playing()) return; const f = -2 - b.dataset.k; clearHint(); play('flag', 1.4, 0, 0.4); look(view.focus === f || (rock.dug && !rock.ofColor(+b.dataset.k).length) ? -1 : f); };
   $('mode').onclick = () => setTool(game.tool === 'dig' ? 'mark' : 'dig');

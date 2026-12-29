@@ -142,6 +142,22 @@ for (const level of ['miner', 'foreman']) {
 }
 console.log('ok big pictures');
 
+// Onyx: the pictures come in order, so a save with the first six goes on with the seventh.
+{
+  let v; // A new page each time: a page that closes stores its own dig over the save.
+  const visit = async (pictures, level) => {
+    await v?.page.close(); v = await open(390, 780);
+    await v.page.evaluate(([p, l]) => localStorage.setItem('block-sweeper-4', JSON.stringify({ best: {}, site: 'onyx', level: l, sound: false, met: true, rules: true, run: null, pictures: p })), [pictures, level]);
+    await v.page.reload(); await v.page.waitForFunction(() => window.blocks); const info = await v.page.textContent('#p-info'); await v.page.tap('#go'); return [info, await v.page.evaluate(() => blocks.rock.which)];
+  };
+  const [info, which] = await visit({ foreman: [3, 0, 5, 1, 4, 2], cadet: [0] }, 'foreman');
+  assert.match(info, /6 of 1\d\d found/); assert.equal(which, 6, 'the seventh is next');
+  await v.page.evaluate(() => blocks.start(true)); assert.equal(await v.page.evaluate(() => blocks.rock.which), 6, 'starting again keeps the picture');
+  assert.equal((await visit({ miner: [...Array(10).keys()] }, 'miner'))[1], 10); assert.equal((await visit({ cadet: [0, 2] }, 'cadet'))[1], 1);
+  assert.ok((await visit({ cadet: [...Array(12).keys()] }, 'cadet'))[1] < 12, 'all found: any of them');
+  await v.page.close(); console.log('ok pictures in order');
+}
+
 // Prisma: a tap on a colour shows that colour alone, and its count falls with a mark.
 await page.evaluate(() => { blocks.choose('prisma', 'miner'); blocks.start(true); }); await page.waitForTimeout(400); await page.touchscreen.tap(195, 420); await page.waitForTimeout(400); await settle(page);
 const hue = await page.evaluate(() => blocks.rock.gem.findIndex((g, i) => g && !blocks.rock.open[i])), k = await page.evaluate((i) => blocks.rock.color[i], hue), button = page.locator('#colors button').nth(k), count = async () => +(await button.textContent());

@@ -93,6 +93,14 @@ test('Onyx: every picture can be found one line at a time, with true numbers and
   });
 });
 
+test('Onyx: enough pictures, all different, and the first ones stay where old saves expect them', () => {
+  const { cadet, miner, foreman } = PICTURES;
+  assert.ok(cadet.length >= 10 && miner.length >= 20 && foreman.length >= 100);
+  for (const l of [cadet, miner, foreman]) { assert.equal(new Set(l.map((p) => p.name)).size, l.length); assert.equal(new Set(l.map((p) => p.art.join())).size, l.length); }
+  assert.deepEqual(foreman.slice(0, 6).map((p) => p.name), ['A butterfly', 'A cat', 'A miner', 'A castle', 'A ship', 'A long neck']);
+  assert.equal(cadet[11].name, 'A skull'); assert.equal(miner[9].name, 'A snowman');
+});
+
 test('Onyx: a number digs or marks the rest of its line, and a picture block only cracks', () => {
   const r = new Picross(S.onyx, LEVELS[0], 0, ''), l = r.lines.find((q) => q.n && q.n < q.cells.length), i = l.cells[0], gems = l.cells.filter((c) => r.gem[c]);
   assert.deepEqual(r.chord(i, l.axis), []);

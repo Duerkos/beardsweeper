@@ -82,11 +82,12 @@ function choose(s) {
   layout();
 }
 const icons = {};
-/** The pictures found at this level, and a seed for one that is not, if there is any. */
+/** The pictures found at this level. They come in order: the seed is the first one that
+ *  is not found yet. When all are, it is any other. */
 const found = () => saved.pictures[level.id] || [];
 function pictureSeed() {
-  const all = PICTURES[level.id].map((_, k) => k), other = all.filter((k) => k !== rock?.which || !rock.picture), left = other.filter((k) => !found().includes(k));
-  return pickOne(left.length ? left : other);
+  const all = PICTURES[level.id].map((_, k) => k), next = all.find((k) => !found().includes(k));
+  return next ?? pickOne(all.filter((k) => k !== rock?.which));
 }
 
 /** A panel over the rock. buttons: [text, what it does, quiet]. */

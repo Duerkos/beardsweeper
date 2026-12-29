@@ -20,7 +20,7 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 | Onyx | Picross 3D: a picture hides in the rock. A number counts its blocks in the line behind it: plain is one piece, in a circle two pieces, in a square three or more. Tap a number to clear a line whose blocks are marked, or to mark a line that is all picture; hold and slide to mark many. A picture block that is dug cracks. A line without a number gives no clue. The ? button explains it all with drawings |
 | Glacia | Straight lines: a number counts the gems along the six straight lines from it, all the way through the ice |
 
-Onyx has 12 pictures of 5 by 5 (Cadet), 10 of 10 by 10 (Miner) and 6 of 15 by 15 (Foreman).
+Onyx has 12 pictures of 5 by 5 (Cadet), 20 of 10 by 10 (Miner) and 108 of 15 by 15 (Foreman). They come in order, and the first one not found yet is next.
 
 Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** every shell of Ferrox starts with an opening made for you. A dig is kept when the page closes.
 

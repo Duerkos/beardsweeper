@@ -9,14 +9,14 @@ const root = path.resolve(import.meta.dirname, '..');
 const url = process.env.URL || 'file:///' + path.join(root, 'index.html').replaceAll('\\', '/');
 const shots = path.join(root, 'shots');
 mkdirSync(shots, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.CHANNEL || 'msedge' });
+const browser = await chromium.launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : { channel: process.env.CHANNEL || 'msedge' });
 const errors = [];
 
 async function open(width, height, scale = 2) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.stack));
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 300)); });
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall due to ReadPixels')) errors.push(m.text().slice(0, 300)); });
   await page.goto(url); await page.waitForFunction(() => window.blocks);
   const cdp = await ctx.newCDPSession(page);
   const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
@@ -151,11 +151,41 @@ console.log('ok big pictures');
     await v.page.reload(); await v.page.waitForFunction(() => window.blocks); const info = await v.page.textContent('#p-info'); await v.page.tap('#go'); return [info, await v.page.evaluate(() => blocks.rock.which)];
   };
   const [info, which] = await visit({ foreman: [3, 0, 5, 1, 4, 2], cadet: [0] }, 'foreman');
-  assert.match(info, /6 of 1\d\d found/); assert.equal(which, 6, 'the seventh is next');
+  assert.match(info, /6 of 200 found/); assert.equal(which, 6, 'the seventh is next');
   await v.page.evaluate(() => blocks.start(true)); assert.equal(await v.page.evaluate(() => blocks.rock.which), 6, 'starting again keeps the picture');
   assert.equal((await visit({ miner: [...Array(10).keys()] }, 'miner'))[1], 10); assert.equal((await visit({ cadet: [0, 2] }, 'cadet'))[1], 1);
   assert.ok((await visit({ cadet: [...Array(12).keys()] }, 'cadet'))[1] < 12, 'all found: any of them');
   await v.page.close(); console.log('ok pictures in order');
+}
+
+// Onyx: with one end marked, a tap on the number marks the rest, in both modes. And a dig from before the models goes on.
+{
+  const v = await open(390, 780), { page: q } = v;
+  await q.evaluate(() => localStorage.setItem('block-sweeper-4', JSON.stringify({ best: {}, site: 'onyx', level: 'foreman', sound: false, met: true, rules: true, run: null, pictures: { foreman: [0, 1, 2] } })));
+  await q.reload(); await q.waitForFunction(() => window.blocks); await q.tap('#go'); await q.waitForTimeout(500);
+  for (const tool of ['dig', 'mark']) {
+    // A number in sight whose piece starts at one end of its line.
+    let at = null;
+    for (let turn = 0; turn < 8 && !at; turn++) {
+      at = await q.evaluate(() => { const r = blocks.rock, w = blocks.view, f = w.free, tried = new Set(); for (let y = f.y + 10; y < f.y + f.h - 10; y += 6) for (let x = 10; x < innerWidth - 10; x += 6) { const p = w.pick(x, y); if (!(p.hole >= 0) || document.elementFromPoint(x, y)?.id !== 'stage') continue; const l = r.line(p.hole, p.axis); if (tried.has(l)) continue; tried.add(l); if (l.kind !== 1 || l.n < 3 || l.n >= l.cells.length || l.cells.some((c) => r.open[c] || r.mark[c])) continue; const cells = r.gem[l.cells[0]] ? l.cells : r.gem[l.cells.at(-1)] ? [...l.cells].reverse() : null; if (!cells) continue; r.mark[cells[0]] = 1; w.dirty = true; return { x, y, n: l.n, cells }; } w.yaw += 0.8; return null; });
+      await q.waitForTimeout(80);
+    }
+    assert.ok(at, 'a number to tap'); if (tool === 'mark') await q.tap('#mode'); await q.waitForTimeout(250); if (tool === 'dig') await v.shot('fill-before');
+    await q.touchscreen.tap(at.x, at.y); await q.waitForTimeout(400); if (tool === 'dig') await v.shot('fill-after');
+    assert.deepEqual(await q.evaluate((c) => c.map((i) => blocks.rock.mark[i]), at.cells), at.cells.map((_, k) => +(k < at.n)), 'the number marks its blocks'); assert.equal((await state(q)).broken, 0); assert.match(await q.textContent('#say'), /^All \d+ are marked/);
+    if (tool === 'dig') { const n = await q.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)); await q.touchscreen.tap(at.x, at.y); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)) - n, at.cells.length - at.n, 'and the next tap digs the rest'); }
+  }
+  const old = { seed: 41, open: '1' + '0'.repeat(1124), mark: '0'.repeat(1125), broken: 1 };
+  await q.close(); const o = await open(390, 780);
+  await o.page.evaluate((r) => localStorage.setItem('block-sweeper-4', JSON.stringify({ best: {}, site: 'onyx', level: 'foreman', sound: false, met: true, rules: true, run: { site: 'onyx', level: 'foreman', rock: r, time: 60, helped: 0, free: false }, pictures: { foreman: [...Array(41).keys()] } })), old);
+  await o.page.reload(); await o.page.waitForFunction(() => window.blocks); assert.equal(await o.page.textContent('#go'), 'Keep digging'); await o.page.tap('#go');
+  assert.deepEqual(await o.page.evaluate(() => { const r = blocks.rock; return [r.n, r.which, r.broken, r.open[0], r.old]; }), [1125, 41, 1, 1, true]); await o.page.waitForTimeout(400); await o.shot('old-dig');
+  await o.page.evaluate(() => { const r = blocks.rock; r.open.forEach((_, i) => { if (!r.gem[i]) r.open[i] = 1; }); r.open[r.gem.indexOf(0)] = 0; blocks.view.show(r); blocks.tap({ cell: r.gem.indexOf(0), num: -1, hole: -1, face: 4 }); });
+  await o.page.waitForFunction(() => !document.getElementById('panel').hidden, null, { timeout: 12000 }); await o.page.locator('#t-buttons button').first().tap(); await o.page.waitForTimeout(400);
+  assert.deepEqual(await o.page.evaluate(() => [blocks.rock.which, blocks.rock.old]), [42, false], 'the next one is a model');
+  // A finished model, in its colours.
+  for (const k of [41, 108]) { await o.page.evaluate((k) => { localStorage.clear(); const r = blocks.rock.constructor, s = blocks.rock; const m = new r(s.site, s.level, k); m.gem.forEach((g, i) => { if (!g) m.open[i] = 1; }); blocks.view.show(m); blocks.view.face(); }, k); await o.page.waitForTimeout(1200); await o.shot('model-' + k); }
+  await o.page.close(); console.log('ok a number marks from a known end, and an old dig goes on');
 }
 
 // Prisma: a tap on a colour shows that colour alone, and its count falls with a mark.

@@ -64,12 +64,14 @@ function showPick() {
   view.idleSpin = 0.22; view.dwarf.visible = view.perch.visible = false;
   choose(site);
 }
+/** The rock of a dig that was kept. Those of Onyx without a v began on the old drawings. */
+const resume = (r) => rockOf(site, level, r.seed, undefined, !r.v);
 const kept = () => saved.run && saved.run.site === site.id && saved.run.level === level.id;
 
 function choose(s) {
   site = s; saved.site = s.id; saved.level = level.id; save();
   const best = saved.best[s.id + level.id];
-  rock = rockOf(site, level, kept() ? saved.run.rock.seed : 7);
+  rock = kept() ? resume(saved.run.rock) : rockOf(site, level, site.rows ? pictureSeed() : 7);
   if (kept() && !rock.load(saved.run.rock)) saved.run = null;
   view.show(rock); view.pitch = 0.5;
   $('p-name').textContent = s.name; $('p-tag').textContent = s.tag; $('p-rule').textContent = s.rule;
@@ -118,6 +120,7 @@ ${line('', '', '?????', 'No number:', 'no clue. It is not a zero: any of these c
   ['Digging', `<p><b>Tap</b> a block to dig it. If it was part of the picture it cracks, but it stays.</p>
 <p><b>Hold</b> a block to mark it as picture. Keep holding and slide to mark more.</p>
 <p><b>Tap a number</b> when all its blocks are marked, and the rest of its line is dug. When only its blocks are left, the tap marks them.</p>
+<p><b>One end known?</b> Mark it and tap a plain number: all its blocks are marked from that end.</p>
 <p>A number goes away when nothing is left to do in its line.</p>
 <p><b>Drag</b> to turn the rock, <b>pinch</b> to zoom. You never have to guess.</p>`],
 ];
@@ -142,7 +145,7 @@ function start(fresh) {
   const run = !fresh && kept() ? saved.run : null;
   $('pick').hidden = $('panel').hidden = $('bubble').hidden = true; $('hud').hidden = $('tools').hidden = false; $('slice').hidden = !!site.flat; // Nothing to look into on a rock with surface numbers.
   game = { time: 0, helped: 0, free: false, over: false, paused: false, busy: 0, tool: 'dig', talk: 18, bubble: 0, lesson: 0, shown: 0, meet: false };
-  rock = rockOf(site, level, run ? run.rock.seed : site.rows ? pictureSeed() : (Math.random() * 2 ** 32) >>> 0);
+  rock = run ? resume(run.rock) : rockOf(site, level, site.rows ? pictureSeed() : (Math.random() * 2 ** 32) >>> 0);
   if (run && rock.load(run.rock)) Object.assign(game, { time: run.time, helped: run.helped, free: run.free }); else saved.run = null;
   game.shown = rock.saved;
   view.show(rock); view.yaw = site.rows ? -0.42 : -0.62; view.pitch = site.rows ? 0.36 : 0.5; view.idleSpin = 0; view.spin.set(0, 0); view.target = null;
@@ -190,8 +193,10 @@ function tap(at) {
   if (num >= 0) return number(num);
   if (at.hole >= 0 && site.flat) return number(at.hole, at.axis);
   if (cell < 0) return look(-1);
-  if (game.tool === 'mark') return mark(cell);
+  if (game.tool === 'mark' && !(site.rows && at.hole >= 0 && fill(at, face))) return mark(cell);
+  if (game.tool === 'mark') return;
   if (at.hole >= 0) { // A picross number: the rest of its line, if its blocks are clear.
+    if (fill(at, face)) return;
     const ev = rock.chord(at.hole, at.axis);
     if (ev.length) { clearHint(); say(''); view.send(cell, face); view.dirty = true; return act(ev); }
   }
@@ -207,6 +212,17 @@ function tap(at) {
   act(ev, first);
 }
 
+/** A tap on a picross number with one end known marks all its blocks. */
+function fill(at, face) {
+  const l = rock.line(at.hole, at.axis), marks = l.cells.filter((i) => rock.mark[i]).length;
+  if (!l.shown || !marks || marks === l.n) return false;
+  const ev = rock.fill(l);
+  if (!ev.length) return false;
+  clearHint();
+  if (ev[0].type === 'clash') { play('flag', 0.6, 0, 0.5); say(`The marks in this line do not fit its ${l.n}.`); return true; }
+  view.send(at.cell, face); view.dirty = true; act(ev); say(game.tool === 'dig' && !rock.settled(l) ? `All ${l.n} are marked. Tap the number again to dig the rest.` : `All ${l.n} are marked.`);
+  return true;
+}
 /** A tap on a number: digs the rest when its gems are marked, else shows what it counts. */
 function number(i, axis = -1) {
   const ev = rock.chord(i, axis);

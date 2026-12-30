@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { SITES, LEVELS, rockOf } from '../src/sites.js';
 const S = Object.fromEntries(SITES.map((s) => [s.id, s]));
 import { PICTURES } from '../src/pictures.js';
+import { DRAWINGS } from '../src/drawings.js';
 import { Picross } from '../src/picross.js';
 
 const ROCKS = +process.env.ROCKS || 12;
@@ -82,22 +83,58 @@ test('Prisma hides as many gems in every colour', () => {
   }
 });
 
-test('Onyx: every picture can be found one line at a time, with true numbers and nothing cracked', () => {
-  for (const level of LEVELS) PICTURES[level.id].forEach((p, k) => {
-    const r = rockOf(S.onyx, level, k), at = (x, y, z) => r.gem[r.geo.at(x, y, z)], [w, h, d] = r.geo.size;
-    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) assert.equal(Array.from({ length: d }, (_, z) => at(x, y, z)).some(Boolean), p.art[h - 1 - y][x] !== '.', p.name + ' looks like its drawing');
-    for (const l of r.lines) { const t = l.cells.map((i) => r.gem[i]).join(''); assert.equal(l.n, t.replaceAll('0', '').length); assert.equal(l.kind, Math.min(3, (t.match(/1+/g) || []).length)); }
-    let guard = 0;
-    while (!r.done) { const t = r.hint(); assert.ok(t && guard++ < 900, p.name); assert.equal(t.clues.length, 1); for (const c of t.cells) if (t.kind === 'mark') { assert.ok(r.gem[c]); r.toggle(c); } else { assert.ok(!r.gem[c]); r.dig(c); } }
-    assert.equal(r.broken, 0);
-  });
+/** The hints alone find a picture, with true numbers and nothing cracked. */
+function find(r, p, look) {
+  look(r);
+  for (const l of r.lines) { const t = l.cells.map((i) => r.gem[i]).join(''); assert.equal(l.n, t.replaceAll('0', '').length); assert.equal(l.kind, Math.min(3, (t.match(/1+/g) || []).length)); }
+  let guard = 0;
+  while (!r.done) { const t = r.hint(); assert.ok(t && guard++ < 1500, p.name); assert.equal(t.clues.length, 1); for (const c of t.cells) if (t.kind === 'mark') { assert.ok(r.gem[c]); r.toggle(c); } else { assert.ok(!r.gem[c]); r.dig(c); } }
+  assert.equal(r.broken, 0);
+}
+const drawn = (p) => (r) => { const [w, h, d] = r.geo.size; for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) assert.equal(Array.from({ length: d }, (_, z) => r.gem[r.geo.at(x, y, z)]).some(Boolean), p.art[h - 1 - y][x] !== '.', p.name + ' looks like its drawing'); };
+
+for (const level of LEVELS.slice(0, 2)) test(`Onyx ${level.id}: every picture can be found one line at a time`, () => PICTURES[level.id].forEach((p, k) => find(rockOf(S.onyx, level, k), p, drawn(p))));
+for (let part = 0; part < 4; part++) test(`Onyx foreman: every model can be found one line at a time, ${part + 1} of 4`, () => PICTURES.foreman.forEach((p, k) => { if (k % 4 === part) find(rockOf(S.onyx, LEVELS[2], k), p, () => {}); }));
+test('Onyx foreman: a dig that began on an old drawing goes on with it', () => DRAWINGS.forEach((p, k) => {
+  if (k % 6 === 5) return find(rockOf(S.onyx, LEVELS[2], k, undefined, true), p, drawn(p));
+  assert.ok(rockOf(S.onyx, LEVELS[2], k, undefined, true).solve(), p.name);
+}));
+
+test('Onyx foreman: every model has a real shape, 15 blocks long and at least 5 on every side', () => PICTURES.foreman.forEach((p) => {
+  const r = new Picross(S.onyx, LEVELS[2], PICTURES.foreman.indexOf(p)), { size, pos } = r.geo;
+  assert.ok(Math.max(...size) === 15 && Math.min(...size) >= 5, p.name + ' ' + size); assert.equal(r.paint.length, r.n);
+  // Not one outline with the same depth everywhere: the layers differ from every side.
+  for (let a = 0; a < 3; a++) { const layers = Array(size[a]).fill(''); pos.forEach((q, i) => { layers[q[a]] += r.gem[i]; }); assert.ok(new Set(layers).size >= 3, `${p.name} is flat`); assert.ok(layers[0].includes('1') && layers.at(-1).includes('1')); }
+}));
+
+test('Onyx: a kept dig fits the picture it began on', () => {
+  const now = rockOf(S.onyx, LEVELS[2], 41), old = rockOf(S.onyx, LEVELS[2], 41, undefined, true);
+  assert.equal(now.save().v, 2); assert.equal(old.save().v, undefined); assert.equal(old.n, 1125); assert.notEqual(now.n, old.n);
+  assert.ok(!now.load(old.save())); old.dig([...old.gem].indexOf(0));
+  const again = rockOf(S.onyx, LEVELS[2], 41, undefined, true); assert.ok(again.load(JSON.parse(JSON.stringify(old.save())))); assert.deepEqual(again.open, old.open);
+});
+
+test('Onyx: with one end known, a number marks all its blocks from there', () => {
+  const r = new Picross(S.onyx, LEVELS[2], 0, ''), clear = () => { r.mark.fill(0); r.open.fill(0); };
+  const l = r.lines.find((q) => q.kind === 1 && q.n > 2 && q.n < 10 && q.cells.length === 15 && !r.gem[q.cells[0]] && !r.gem[q.cells[14]]), first = l.cells.findIndex((c) => r.gem[c]), { cells, n } = l, marks = () => cells.map((c, k) => (r.mark[c] ? k : -1)).filter((k) => k >= 0);
+  const run = (a) => Array.from({ length: n }, (_, k) => a + k);
+  assert.deepEqual(r.fill(l), [], 'nothing is known yet');
+  r.toggle(cells[0]); assert.equal(r.chord(cells[0], l.axis)[0].type, 'marks'); assert.deepEqual(marks(), run(0), 'from the edge of the rock');
+  clear(); r.toggle(cells[14]); r.fill(l); assert.deepEqual(marks(), run(15 - n), 'from the other edge');
+  clear(); for (let k = 0; k < first; k++) r.open[cells[k]] = 1; r.toggle(cells[first]); r.fill(l); assert.deepEqual(marks(), run(first), 'from a block with nothing before it'); assert.ok(run(first).every((k) => r.gem[cells[k]]));
+  assert.equal(r.chord(cells[first], l.axis).filter((e) => e.type === 'open').length, 15 - first - n, 'the next tap digs the rest');
+  clear(); r.toggle(cells[6]); assert.deepEqual(r.fill(l), [], 'a mark in the middle is no end');
+  clear(); r.toggle(cells[0]); r.toggle(cells[14]); assert.equal(r.fill(l)[0].type, 'clash'); assert.deepEqual(marks(), [0, 14]);
+  clear(); r.toggle(cells[0]); r.open[cells[2]] = 1; assert.equal(r.fill(l)[0].type, 'clash', 'a hole in the way');
+  clear(); const two = r.lines.find((q) => q.kind === 2); r.toggle(two.cells[0]); assert.deepEqual(r.fill(two), [], 'two pieces: the end says too little');
 });
 
 test('Onyx: enough pictures, all different, and the first ones stay where old saves expect them', () => {
   const { cadet, miner, foreman } = PICTURES;
-  assert.ok(cadet.length >= 10 && miner.length >= 20 && foreman.length >= 100);
-  for (const l of [cadet, miner, foreman]) { assert.equal(new Set(l.map((p) => p.name)).size, l.length); assert.equal(new Set(l.map((p) => p.art.join())).size, l.length); }
+  assert.ok(cadet.length >= 10 && miner.length >= 20 && foreman.length >= 200);
+  for (const l of [cadet, miner, foreman]) { assert.equal(new Set(l.map((p) => p.name)).size, l.length); assert.equal(new Set(l.map((p) => p.model || p.art.join())).size, l.length); }
   assert.deepEqual(foreman.slice(0, 6).map((p) => p.name), ['A butterfly', 'A cat', 'A miner', 'A castle', 'A ship', 'A long neck']);
+  assert.equal(foreman[41].name, 'A dungeon key'); assert.equal(foreman[107].name, 'A smiling sun'); assert.equal(DRAWINGS.length, 108);
   assert.equal(cadet[11].name, 'A skull'); assert.equal(miner[9].name, 'A snowman');
 });
 

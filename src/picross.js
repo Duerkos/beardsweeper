@@ -4,10 +4,12 @@
 //   Plain: they are all in one piece. In a circle: in two pieces. In a square: in
 //   three or more.
 // - The picture stays. The rock is done when all else is gone.
+// - Tap a number to finish its line, or to mark all its blocks from a known end.
 // - Not every line has a number. tools/pictures.mjs chose them (clues.js), so that
 //   looking at one line at a time is always enough.
 import { Rock, GEM, ROCK } from './rules.js';
 import { PICTURES } from './pictures.js';
+import { DRAWINGS } from './drawings.js';
 import { CLUES } from './clues.js';
 
 const bits = (m) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
@@ -23,12 +25,37 @@ function fills(length, n, kind) {
   return ways.get(length).get(n + ':' + kind);
 }
 
+/** What a line can be, from its known gems and rock: the blocks that are gem in every
+ *  way to fill it, and those that are gem in some way. Kept, for it is asked again and again. */
+const seen = new Map();
+function fit(length, n, kind, gem, rock) {
+  const key = (((length * 16 + n) * 4 + kind) * 32768 + gem) * 32768 + rock; let r = seen.get(key);
+  if (!r) {
+    let all = -1, some = 0;
+    for (const m of fills(length, n, kind)) if ((m & gem) === gem && !(m & rock)) { all &= m; some |= m; }
+    if (seen.size > 2e5) seen.clear();
+    seen.set(key, r = [all, some]);
+  }
+  return r;
+}
+
+/** A model is stored as runs of blocks: 12.3R is twelve empty ones and three red ones. */
+const unpack = (t) => [...t.matchAll(/(\d*)(\D)/g)].flatMap(([, n, c]) => Array(+n || 1).fill(c));
+
 export class Picross extends Rock {
-  constructor(site, level, seed, clues) {
-    super(site, level, seed);
-    const { geo } = this, [w, h, d] = geo.size, all = PICTURES[level.id];
-    this.which = seed % all.length; this.picture = all[this.which];
-    const { art, full } = this.picture, on = (x, r) => (art[r]?.[x] ?? '.') !== '.';
+  /** clues: which lines show their number, if not as chosen. old: a dig that began when
+   *  Foreman still had drawings. */
+  constructor(site, level, seed, clues, old) {
+    const all = old && level.id === 'foreman' ? DRAWINGS : PICTURES[level.id], which = seed % all.length, picture = all[which];
+    super(site, level, seed, picture.size || site.size[level.id]);
+    this.which = which; this.picture = picture; this.old = all === DRAWINGS;
+    if (picture.model) { this.paint = unpack(picture.model); this.paint.forEach((c, i) => { this.gem[i] = +(c !== '.'); }); } else this._draw(picture);
+    this._lines(clues === undefined ? picture.clues || CLUES[level.id][which] : clues);
+    this.dug = true;
+  }
+  /** Gives a drawing its depth. */
+  _draw({ art, full }) {
+    const { geo } = this, [w, h, d] = geo.size, on = (x, r) => (art[r]?.[x] ?? '.') !== '.';
     this.paint = geo.pos.map(([x, y]) => art[h - 1 - y][x]);
     geo.pos.forEach(([x, y, z], i) => {
       const r = h - 1 - y; if (!on(x, r)) return;
@@ -37,6 +64,9 @@ export class Picross extends Rock {
       const thick = full ? d : Math.min(d, d % 2 ? 2 * k - 1 : 2 * k);
       if (Math.abs(z - (d - 1) / 2) < thick / 2) this.gem[i] = 1;
     });
+  }
+  _lines(code) {
+    const { geo } = this;
     this.pieces = [{ cells: [...this.gem.keys()].filter((i) => this.gem[i]), state: '' }];
     this.lines = []; this.lineAt = geo.pos.map(() => [0, 0, 0]);
     for (let axis = 0; axis < 3; axis++) geo.pos.forEach((p, i) => {
@@ -45,9 +75,7 @@ export class Picross extends Rock {
       for (const c of cells) this.lineAt[c][axis] = this.lines.length;
       this.lines.push({ axis, cells, n: bits(m), kind: Math.min(3, pieces(m)), shown: true });
     });
-    const code = clues === undefined ? CLUES[level.id][this.which] : clues;
     if (code) this.lines.forEach((l, k) => { l.shown = !!(parseInt(code[k >> 2], 16) >> (k & 3) & 1); });
-    this.dug = true;
   }
   line(i, axis) { return this.lines[this.lineAt[i][axis]]; }
   around(i, axis) { return this.line(i, axis).cells; }
@@ -76,24 +104,37 @@ export class Picross extends Rock {
     return ev;
   }
   /** A tap on a number: digs the rest when its gems are marked, and marks them all
-   *  when nothing else is left. */
+   *  when nothing else is left, or when one end of them is known. */
   chord(i, axis) {
     const l = this.line(i, axis), here = l.cells.filter((j) => !this.open[j]), free = here.filter((j) => !this.mark[j]);
     if (!l.shown || !free.length) return [];
     if (here.length === l.n) { for (const j of free) this.mark[j] = 1; return [{ type: 'marks', cells: free, step: 0 }]; }
-    if (here.length - free.length !== l.n) return [];
+    if (here.length - free.length !== l.n) return this.fill(l);
     const ev = [];
     free.forEach((j, k) => { for (const e of this.dig(j)) ev.push({ ...e, step: e.step + k }); });
     return ev;
   }
 
+  /** All the blocks of a line in one piece, from an end that is known: a mark with
+   *  nothing beside it. They follow the marks of the player, right or wrong. */
+  fill(l) {
+    if (l.kind !== 1) return [];
+    const { cells, n } = l, gone = (k) => !(k in cells) || this.open[cells[k]], on = (k) => !gone(k) && this.mark[cells[k]];
+    const from = cells.findIndex((_, k) => on(k) && gone(k - 1)), to = cells.findLastIndex((_, k) => on(k) && gone(k + 1));
+    if (from < 0 && to < 0) return [];
+    const run = cells.slice(from < 0 ? Math.max(0, to - n + 1) : from, from < 0 ? to + 1 : from + n);
+    if (run.length < n || run.some((c) => this.open[c]) || cells.some((c) => this.mark[c] && !run.includes(c))) return [{ type: 'clash' }];
+    const add = run.filter((c) => !this.mark[c]); for (const c of add) this.mark[c] = 1;
+    return [{ type: 'marks', cells: add, step: 0 }];
+  }
+
   /** What one line proves about its blocks that are not known yet: [cell, value]. */
   prove(l, val) {
-    let gem = 0, rock = 0, all = -1, some = 0;
+    let gem = 0, rock = 0;
     l.cells.forEach((c, k) => { if (this.open[c] || val[c] === ROCK) rock |= 1 << k; else if (val[c] === GEM) gem |= 1 << k; });
     const known = gem | rock;
     if (known === (1 << l.cells.length) - 1) return [];
-    for (const m of fills(l.cells.length, l.n, l.kind)) if ((m & gem) === gem && !(m & rock)) { all &= m; some |= m; }
+    const [all, some] = fit(l.cells.length, l.n, l.kind, gem, rock);
     return l.cells.flatMap((c, k) => (known >> k & 1 ? [] : all >> k & 1 ? [[c, GEM]] : some >> k & 1 ? [] : [[c, ROCK]]));
   }
   /** A line with a number where only picture blocks are left. */
@@ -130,7 +171,7 @@ export class Picross extends Rock {
     return best;
   }
 
-  save() { return { seed: this.seed, open: [...this.open].join(''), mark: [...this.mark].join(''), broken: this.broken }; }
+  save() { return { seed: this.seed, ...(this.old ? {} : { v: 2 }), open: [...this.open].join(''), mark: [...this.mark].join(''), broken: this.broken }; }
   load(s) {
     if (s.open.length !== this.n) return false;
     this.open = Uint8Array.from(s.open, Number); this.mark = Uint8Array.from(s.mark, Number); this.broken = s.broken;

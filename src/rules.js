@@ -17,12 +17,9 @@ export const shuffle = (a, rnd) => { for (let i = a.length - 1; i > 0; i--) { co
 
 /** The blocks and who touches whom. Never changes. */
 function shape(size) {
-  const [a, b, c] = size, index = new Map(), pos = [];
-  const key = (x, y, z) => x + ',' + y + ',' + z;
-  for (let y = 0; y < b; y++) for (let z = 0; z < c; z++) for (let x = 0; x < a; x++) {
-    index.set(key(x, y, z), pos.length); pos.push([x, y, z]);
-  }
-  const at = (x, y, z) => index.get(key(x, y, z)) ?? -1;
+  const [a, b, c] = size, pos = [];
+  for (let y = 0; y < b; y++) for (let z = 0; z < c; z++) for (let x = 0; x < a; x++) pos.push([x, y, z]);
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= a || y >= b || z >= c ? -1 : (y * c + z) * a + x);
   const side = pos.map(([x, y, z]) => FACES.map(([i, j, k]) => at(x + i, y + j, z + k)));
   const ring = pos.map(() => []), flat = pos.map(() => [[], [], []]);
   pos.forEach(([x, y, z], i) => {
@@ -38,9 +35,9 @@ function shape(size) {
 }
 
 export class Rock {
-  constructor(site, level, seed = 1) {
+  constructor(site, level, seed = 1, size = site.size[level.id]) {
     this.site = site; this.level = level; this.seed = seed;
-    this.geo = shape(site.size[level.id]);
+    this.geo = shape(size);
     const n = this.n = this.geo.n;
     this.open = new Uint8Array(n); this.mark = new Uint8Array(n);
     this.gem = new Uint8Array(n); this.piece = new Int16Array(n).fill(-1); this.pieces = [];

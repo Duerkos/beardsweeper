@@ -8,6 +8,7 @@ import { WORDS } from './hints.js';
 import { unpack } from './picross.js';
 import { cubeIcon, rubyIcon } from './tiles.js';
 import { TALK, ICE } from './chatter.js';
+import { encode, decode, join } from './transfer.js';
 import { wake, setSound, play, crumble } from './audio.js';
 import { IMAGES, SOUNDS, LICENSE } from 'assets';
 
@@ -161,6 +162,28 @@ function credits() {
 <h3>3D engine</h3><p>${link('https://threejs.org', 'three.js')}, MIT License</p>
 <h3>three.js license</h3><p class="legal">${LICENSE.trim().split(/\n\s*\n/).join('<br><br>')}</p>`, [['Back']], true);
   $('t-body').scrollTop = 0;
+}
+
+/** The save as text: to the clipboard, and back from a text that was pasted. */
+async function moveSave() {
+  const code = await encode(saved); // Before the tap on Copy: a browser only copies right after one.
+  const show = (text, value = '') => {
+    panel('Move save', `<p>${text}</p><textarea id="code" aria-label="The save as text" placeholder="Paste a save here" spellcheck="false" autocomplete="off" autocapitalize="off">${value}</textarea>`, [['Copy my save', copy], ['Load pasted save', load, true], ['Back', null, true]]);
+  };
+  const copy = () => {
+    show('Your save is below. Select it all and copy it.', code);
+    const t = $('code'); t.readOnly = true; t.focus(); t.select();
+    let done = false; try { done = document.execCommand('copy'); } catch { /* not here */ }
+    const ok = () => { if (!$('panel').hidden && $('code') === t) show('Copied! Now open the game in the other place, tap Move save there and paste it.'); };
+    if (done) ok(); else navigator.clipboard?.writeText(code).then(ok, () => {});
+  };
+  const load = async () => {
+    const text = $('code').value, more = $('code').readOnly ? null : await decode(text);
+    if (!more) return show(text.trim() && !$('code').readOnly ? 'That is not a whole save. Copy it again and paste all of it.' : 'Paste a save in the box first.');
+    join(saved, more); save(); choose(site); play('win');
+    panel('Save loaded', '<p>The best of both saves is kept: stars, times, nonograms and digs.</p>', [['Back']]);
+  };
+  show('Every site and browser keeps its own save. Copy it here and paste it there.');
 }
 
 const HOW = () => (site.rows ? RULES[1][1] : `<p><b>Tap</b> a block to dig, <b>hold</b> it to mark it as a gem. <b>Drag</b> to turn the rock, pinch to zoom.</p>
@@ -597,7 +620,7 @@ async function boot() {
     $('slice').setPointerCapture(e.pointerId); slide(e);
   });
   $('slice').addEventListener('pointermove', (e) => { if (sliding) slide(e); });
-  addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('contextmenu', (e) => { if (!e.target.closest?.('textarea')) e.preventDefault(); }); // A long press there pastes.
   addEventListener('pointerdown', () => wake(SOUNDS), true);
   addEventListener('resize', layout); addEventListener('pagehide', () => { if (playing()) keep(); });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -617,7 +640,7 @@ async function boot() {
   $('b-levels').onclick = (e) => { const b = e.target.closest('button'); if (b) { level = LEVELS.find((l) => l.id === b.dataset.id); book(); } };
   $('b-list').onclick = (e) => { const b = e.target.closest('button'); if (b) { play('flag'); saved.at[level.id] = +b.dataset.k; start(false); } };
   $('b-back').onclick = showPick;
-  $('credits').onclick = credits; $('sound').onclick = () => { saved.sound = !saved.sound; setSound(saved.sound); choose(site); };
+  $('credits').onclick = credits; $('move').onclick = moveSave; $('sound').onclick = () => { saved.sound = !saved.sound; setSound(saved.sound); choose(site); };
   // A tap on the rock of the menu digs it too.
   let from = null; s.addEventListener('pointerdown', (e) => { from = $('pick').hidden ? null : [e.clientX, e.clientY]; });
   s.addEventListener('click', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < WOBBLE && view.pick(e.clientX, e.clientY).cell >= 0) start(false); from = null; });

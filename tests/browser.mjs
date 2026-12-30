@@ -114,6 +114,18 @@ if (process.argv[3] === 'only') { await browser.close(); assert.deepEqual(errors
   assert.deepEqual(await q.locator('.studio a').evaluateAll((l) => l.map((a) => a.href)), ['https://ironbeardcoffee.itch.io/', 'https://x.com/IronBeardCoffee', 'https://ironbeardcoffee.itch.io/']);
   assert.ok(await q.locator('.studio img').evaluate((i) => i.naturalWidth > 0)); await q.locator('#t-buttons button').tap(); console.log('ok menu and credits');
 
+  // A save goes by text to another browser, and the two are joined.
+  await q.tap('#move'); await q.waitForTimeout(150); await v.shot('move'); await q.locator('#t-buttons button').nth(0).tap(); await q.waitForFunction(() => /Copied|below/.test(document.getElementById('t-body').textContent));
+  await q.locator('#t-buttons button').last().tap(); await q.tap('#move'); await q.waitForTimeout(150);
+  const code = await q.evaluate(() => new Promise((done) => { document.addEventListener('copy', () => done(document.getElementById('code').value), { once: true }); document.querySelector('#t-buttons button').click(); }));
+  assert.match(code, /^BEARD1\./); await q.locator('#t-buttons button').last().tap();
+  const w = await open(390, 780), { page: o } = w; await o.tap('#move'); await o.waitForTimeout(150);
+  await o.locator('#t-buttons button').nth(1).tap(); await o.waitForTimeout(100); assert.match(await o.textContent('#t-body'), /Paste a save/);
+  await o.fill('#code', code.slice(0, -9)); await o.locator('#t-buttons button').nth(1).tap(); await o.waitForTimeout(200); assert.match(await o.textContent('#t-body'), /not a whole save/);
+  await o.fill('#code', code); await o.locator('#t-buttons button').nth(1).tap(); await o.waitForFunction(() => document.getElementById('t-title').textContent === 'Save loaded'); await w.shot('move-loaded'); await o.locator('#t-buttons button').tap();
+  for (const id of ['ferrox', 'riverdale']) { await o.tap(`[data-id=${id}]`); await o.waitForTimeout(200); assert.equal(await o.evaluate(() => blocks.rock.open.reduce((x, y) => x + y, 0)), n[id], 'the dig came along'); await o.tap('#menu'); await o.locator('#t-buttons button').last().tap(); await o.waitForTimeout(100); }
+  await o.close(); console.log('ok a save moves');
+
   // The page of nonograms: a word until it is found, any number can be dug, each with its own dig.
   await q.tap('#all'); await q.waitForTimeout(150); assert.equal(await q.locator('#b-list button').count(), 12); assert.equal(await q.locator('#b-list .has').count(), 2); assert.equal(await q.locator('#b-list .has img').count(), 2); assert.match(await q.textContent('#b-stats'), /2\/12/);
   for (const [l, all] of [['miner', 20], ['foreman', 200]]) { await q.tap(`#b-levels [data-id=${l}]`); assert.equal(await q.locator('#b-list button').count(), all); }

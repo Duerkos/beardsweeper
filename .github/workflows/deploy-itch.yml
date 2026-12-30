@@ -1,0 +1,38 @@
+name: Deploy to itch.io
+
+# Sends the built index.html to https://ironbeardcoffee.itch.io/beardsweeper
+# on every push to main (a merged PR), and by hand from the Actions tab.
+# It needs the secret BUTLER_API_KEY; without it nothing is sent.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-itch
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_PAGE: ironbeardcoffee/beardsweeper
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Push to itch.io with butler
+        run: |
+          set -euo pipefail
+          if [ -z "${BUTLER_API_KEY}" ]; then
+            echo "::warning::The secret BUTLER_API_KEY is not set, so nothing was sent to itch.io"; exit 0
+          fi
+          mkdir web && cp index.html web/
+          curl -fsSL -o /tmp/butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q /tmp/butler.zip -d ~/butler
+          chmod +x ~/butler/butler
+          VERSION="$(node -p "require('./package.json').version")-${GITHUB_SHA::7}"
+          ~/butler/butler push web "${ITCH_PAGE}:html5" --userversion "${VERSION}"

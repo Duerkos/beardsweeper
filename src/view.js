@@ -30,7 +30,7 @@ export class View {
     const sun = new THREE.DirectionalLight('#fff3dc', 2.2); sun.position.set(-3, 6, 7); this.scene.add(sun);
     this.turn = new THREE.Group(); this.scene.add(this.turn);
     this.yaw = REST.yaw; this.pitch = REST.pitch; this.spin = new THREE.Vector2(); this.idleSpin = 0;
-    this.zoom = 1; this.pan = new THREE.Vector2(); this.time = 0; this.free = { x: 0, y: 0, w: 100, h: 100 };
+    this.zoom = 1; this.pan = new THREE.Vector2(); this.time = 0; this.menu = false; this.free = { x: 0, y: 0, w: 100, h: 100 };
     this.cut = { axis: 0, side: 1, depth: 0 };
     this.glow = new Map(); this.framed = new Set(); this.pressed = -1; this.peek = null; this.focus = -1;
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
@@ -451,7 +451,7 @@ export class View {
   _moveDwarf(dt) {
     const d = this.dwarf, u = this.unit, f = this.free;
     if (!d.visible) return;
-    const s = Math.max(0.75, Math.min(64 / u, 2.2)), home = this.unproject(f.x + 46, f.y + f.h - 48 + Math.max(0, this.zoom - 1.15) * 500, 0.9); // Out of the way when zoomed in.
+    const s = Math.max(0.75, Math.min(64 / u, this.menu ? 6 : 2.2)), home = this.unproject(f.x + 46, f.y + f.h - 48 + Math.max(0, this.zoom - 1.15) * 500, 0.9); // Out of the way when zoomed in.
     this.perch.position.copy(home); this.perch.scale.setScalar(s * 0.9); this.perch.rotation.set(0.12, 0.5, 0);
     let goal = home, face = 0.6;
     if (this.job) {

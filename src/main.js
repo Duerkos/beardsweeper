@@ -2,11 +2,14 @@
 import { SITES, LEVELS, rockOf } from './sites.js';
 import { View } from './view.js';
 import { LOOKS, HUES, RUBY } from './look.js';
-import { PICTURES } from './pictures.js';
+import { PICTURES, PAINT } from './pictures.js';
+import { DRAWINGS } from './drawings.js';
+import { WORDS } from './hints.js';
+import { unpack } from './picross.js';
 import { cubeIcon, rubyIcon } from './tiles.js';
 import { TALK, ICE } from './chatter.js';
 import { wake, setSound, play, crumble } from './audio.js';
-import { IMAGES, SOUNDS } from 'assets';
+import { IMAGES, SOUNDS, LICENSE } from 'assets';
 
 const $ = (id) => document.getElementById(id);
 const LIMIT = 3, LESSON = 9;
@@ -19,7 +22,7 @@ const SHARD = (on) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path 
 
 // --- What is kept between visits ---------------------------------------------
 const KEY = 'block-sweeper-4', OLD = 'block-sweeper-3';
-let saved = { best: {}, site: 'ferrox', level: 'cadet', sound: true, met: false, run: null };
+let saved = { best: {}, site: 'ferrox', level: 'cadet', sound: true, met: false, runs: {}, at: {}, marks: {} };
 try {
   const old = localStorage.getItem(KEY) ? null : JSON.parse(localStorage.getItem(OLD));
   saved = { ...saved, ...JSON.parse(localStorage.getItem(KEY)), ...old };
@@ -29,10 +32,29 @@ try {
   if (!saved.pictures) { saved.pictures = {}; for (const l of ['cadet', 'miner', 'foreman']) delete saved.best['onyx' + l]; if (saved.run?.site === 'onyx') saved.run = null; }
 } catch { /* a private window */ }
 saved.pictures ||= {};
+// One dig is kept for every rock and level, and for every picture. Until 2026-12-30 it was one in all.
+if (saved.run) {
+  const { site: s, level: l, rock: k } = saved.run, all = k.v || l !== 'foreman' ? PICTURES[l] : DRAWINGS;
+  if (s === 'onyx') saved.at[l] = k.seed % all.length;
+  saved.runs[s + l + (s === 'onyx' ? ':' + saved.at[l] : '')] ||= saved.run;
+}
+delete saved.run;
+saved.seen ||= Object.fromEntries(SITES.filter((s) => LEVELS.some((l) => saved.best[s.id + l.id])).map((s) => [s.id, 1])); // Rocks whose rule was read.
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* the same */ } };
+const key = (s = site) => s.id + level.id;
+/** Where the dig of a rock is kept. Each picture of Onyx has its own. */
+const runKey = (s = site) => key(s) + (s.rows ? ':' + current() : '');
+/** The pictures found at this level, and the one to dig: as chosen, or the first one not found yet. */
+const found = () => saved.pictures[level.id] || [];
+function current() {
+  const all = PICTURES[level.id], k = saved.at[level.id];
+  return k < all.length ? k : saved.at[level.id] = Math.max(0, all.findIndex((_, j) => !found().includes(j)));
+}
 /** The dig that is going on, so that a closed page loses nothing. */
 function keep() {
-  saved.run = game && !game.over && rock.dug ? { site: site.id, level: level.id, rock: rock.save(), time: game.time, helped: game.helped, free: game.free } : null;
+  const begun = !site.rows || rock.broken || [rock.open, rock.mark].some((a) => a.some((x) => x));
+  if (game && !game.over && rock.dug && begun) saved.runs[runKey()] = { site: site.id, level: level.id, rock: rock.save(), time: game.time, helped: game.helped, free: game.free };
+  else delete saved.runs[runKey()];
   save();
 }
 
@@ -60,40 +82,63 @@ function showPick() {
   if (game && !game.over) keep();
   game = null;
   $('hud').hidden = $('tools').hidden = $('panel').hidden = $('bubble').hidden = $('slice').hidden = true;
-  $('pick').hidden = false;
-  view.idleSpin = 0.22; view.dwarf.visible = view.perch.visible = false;
+  $('pick').hidden = false; $('book').hidden = true;
+  view.menu = true; view.idleSpin = 0.22; view.dwarf.visible = view.perch.visible = true;
   choose(site);
 }
 /** The rock of a dig that was kept. Those of Onyx without a v began on the old drawings. */
 const resume = (r) => rockOf(site, level, r.seed, undefined, !r.v);
-const kept = () => saved.run && saved.run.site === site.id && saved.run.level === level.id;
+const kept = () => saved.runs[runKey()];
+const fresh = () => rockOf(site, level, site.rows ? current() : (Math.random() * 2 ** 32) >>> 0);
 
+/** The menu with this rock in front: the big button digs it, and a row of the list digs its own. */
 function choose(s) {
   site = s; saved.site = s.id; saved.level = level.id; save();
-  const best = saved.best[s.id + level.id];
-  rock = kept() ? resume(saved.run.rock) : rockOf(site, level, site.rows ? pictureSeed() : 7);
-  if (kept() && !rock.load(saved.run.rock)) saved.run = null;
+  rock = kept() ? resume(kept().rock) : fresh();
+  if (kept() && !rock.load(kept().rock)) delete saved.runs[runKey()];
   view.show(rock); view.pitch = 0.5;
-  $('p-name').textContent = s.name; $('p-tag').textContent = s.tag; $('p-rule').textContent = s.rule;
-  $('p-stars').innerHTML = stars(best ? best.stars : 0);
-  $('p-info').textContent = best ? 'Best ' + clock(best.time) : `${rock.n} blocks`;
-  if (s.rows) $('p-info').textContent = `${rock.geo.size.join(' x ')}, ${found().length} of ${PICTURES[level.id].length} found`;
-  $('go').textContent = kept() ? 'Keep digging' : 'Dig';
-  $('rocks').innerHTML = SITES.map((q) => `<button data-id="${q.id}" class="${q === s ? 'on' : ''}" aria-label="${q.name}"><img src="${icons[q.id]}" alt=""></button>`).join('');
-  $('levels').innerHTML = LEVELS.map((l) => `<button data-id="${l.id}" class="${l === level ? 'on' : ''}">${l.name}</button>`).join('');
+  $('go').innerHTML = `${kept() ? 'Keep digging' : 'Dig'}<small>${s.name}${s.rows ? ' ' + (current() + 1) : ''}</small>`;
+  $('levels').innerHTML = LEVELS.map((l) => `<button data-id="${l.id}" class="${l === level ? 'on' : ''}" aria-pressed="${l === level}">${l.name}</button>`).join('');
+  $('rocks').innerHTML = SITES.map((q) => {
+    const best = saved.best[key(q)];
+    return `<div><button data-id="${q.id}"><img src="${icons[q.id]}" alt=""><span><b>${q.name}</b><small>${q.tag}</small></span><span class="end">${!q.rows && best ? stars(best.stars) : ''}<small>${saved.runs[runKey(q)] ? '<b>Digging</b>' : !q.rows && best ? clock(best.time) : ''}</small></span></button>${q.rows ? `<button id="all"><span>Puzzles<small>${found().length} of ${PICTURES[level.id].length}</small></span></button>` : ''}</div>`;
+  }).join('');
+  $('sound').textContent = saved.sound ? 'Sound: on' : 'Sound: off';
   layout();
 }
 const icons = {};
-/** The pictures found at this level. They come in order: the seed is the first one that
- *  is not found yet. When all are, it is any other. */
-const found = () => saved.pictures[level.id] || [];
-function pictureSeed() {
-  const all = PICTURES[level.id].map((_, k) => k), next = all.find((k) => !found().includes(k));
-  return next ?? pickOne(all.filter((k) => k !== rock?.which));
+
+// --- The nonograms of Onyx: a page with all their numbers ------------------------------
+
+/** A small picture of a found one, seen from the front. */
+function thumb({ art, model, size }) {
+  const [w, h, d] = size || [art[0].length, art.length, 1], cells = model && unpack(model), c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = w; c.height = h;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let q = '.';
+    if (cells) for (let z = d - 1; z >= 0 && q === '.'; z--) q = cells[x + w * (z + d * (h - 1 - y))]; else q = art[y][x];
+    if (q !== '.') { g.fillStyle = PAINT[q]; g.fillRect(x, y, 1, 1); }
+  }
+  return c.toDataURL();
+}
+function book() {
+  if (game) showPick();
+  site = SITES.find((s) => s.rows); choose(site);
+  const all = PICTURES[level.id], done = found(), marks = Object.values(saved.marks[level.id] || {}), best = saved.best[key()];
+  $('b-levels').innerHTML = $('levels').innerHTML;
+  $('b-list').innerHTML = all.map((p, k) => {
+    const has = done.includes(k), dug = saved.runs[key() + ':' + k];
+    return `<button data-k="${k}" class="${has ? 'has' : ''} ${dug ? 'dug' : ''} ${k === current() ? 'on' : ''}"><b>${k + 1}</b>${has ? `<img src="${thumb(p)}" alt="">` : ''}<span>${has ? p.name.replace(/^An? /, '') : WORDS[level.id][k]}</span></button>`;
+  }).join('');
+  const times = marks.map((m) => m[1]), stat = (n, t) => `<div><b>${n}</b><small>${t}</small></div>`;
+  $('b-stats').innerHTML = stat(`${done.length}/${all.length}`, 'Found') + stat(Math.max(marks.filter((m) => m[0] === 3).length, best?.stars === 3 ? 1 : 0), '3 stars') + stat(best ? clock(best.time) : '-', 'Best') + stat(times.length ? clock(times.reduce((a, b) => a + b, 0) / times.length) : '-', 'Average');
+  $('pick').hidden = true; $('book').hidden = false;
+  const on = $('b-list').querySelector('.on'); $('b-list').scrollTop = on.offsetTop - $('b-list').clientHeight / 2 + 30;
 }
 
 /** A panel over the rock. buttons: [text, what it does, quiet]. */
-function panel(title, body, buttons) {
+function panel(title, body, buttons, long) {
+  $('panel').classList.toggle('long', !!long);
   $('t-title').textContent = title; $('t-body').innerHTML = body;
   $('t-buttons').replaceChildren(...buttons.map(([text, act, quiet]) => {
     const b = document.createElement('button');
@@ -102,6 +147,20 @@ function panel(title, body, buttons) {
     return b;
   }));
   $('panel').hidden = false;
+}
+
+// Vicente's logo and handles, as on the studio card of Astro Beards.
+const ITCH = 'https://ironbeardcoffee.itch.io';
+const link = (to, text) => `<a href="${to}" target="_blank" rel="noopener">${text}</a>`;
+function credits() {
+  panel('Credits', `<div class="studio">${link(ITCH, `<img src="${IMAGES.studio}" alt="IronBeardCoffee">`)}
+<p class="handle">${link('https://x.com/IronBeardCoffee', '@IronBeardCoffee')}</p>
+<p>${link(ITCH, 'ironbeardcoffee.itch.io')}</p></div>
+<h3>Our first game</h3><p>${link(ITCH + '/astro-beards', 'Astro Beards')}</p>
+<h3>Sound effects and font</h3><p>${link('https://kenney.nl', 'Kenney')}, ${link('https://creativecommons.org/publicdomain/zero/1.0/', 'CC0')}</p>
+<h3>3D engine</h3><p>${link('https://threejs.org', 'three.js')}, MIT License</p>
+<h3>three.js license</h3><p class="legal">${LICENSE.trim().split(/\n\s*\n/).join('<br><br>')}</p>`, [['Back']], true);
+  $('t-body').scrollTop = 0;
 }
 
 const HOW = () => (site.rows ? RULES[1][1] : `<p><b>Tap</b> a block to dig, <b>hold</b> it to mark it as a gem. <b>Drag</b> to turn the rock, pinch to zoom.</p>
@@ -136,31 +195,36 @@ function menu() {
   if (!game || game.over) return;
   game.paused = true;
   const go = () => { game.paused = false; };
-  panel(site.name, HOW(), [['Keep digging', go], ...(site.rows ? [['The numbers', () => rules([['Keep digging', go]]), true]] : []), [saved.sound ? 'Sound: on' : 'Sound: off', () => { saved.sound = !saved.sound; setSound(saved.sound); save(); menu(); }, true], ['Start again', () => start(true), true], ['Rocks', showPick, true]]);
+  panel(site.name, HOW(), [['Keep digging', go], ...(site.rows ? [['Puzzles', book, true]] : []), [saved.sound ? 'Sound: on' : 'Sound: off', () => { saved.sound = !saved.sound; setSound(saved.sound); save(); menu(); }, true], ['Start again', () => start(true), true], ['Main menu', showPick, true]]);
 }
 
 // --- One rock ------------------------------------------------------------------
 
-function start(fresh) {
-  const run = !fresh && kept() ? saved.run : null;
-  $('pick').hidden = $('panel').hidden = $('bubble').hidden = true; $('hud').hidden = $('tools').hidden = false; $('slice').hidden = !!site.flat; // Nothing to look into on a rock with surface numbers.
+/** Digs this rock: goes on with a dig that was kept, unless another is asked for. */
+function start(again) {
+  const run = !again && kept(), ready = !again && rock.site === site && rock.level === level && !rock.dug;
+  saved.site = site.id; saved.level = level.id;
+  $('pick').hidden = $('book').hidden = $('panel').hidden = $('bubble').hidden = true; $('hud').hidden = $('tools').hidden = false; $('slice').hidden = !!site.flat; // Nothing to look into on a rock with surface numbers.
   game = { time: 0, helped: 0, free: false, over: false, paused: false, busy: 0, tool: 'dig', talk: 18, bubble: 0, lesson: 0, shown: 0, meet: false };
-  rock = run ? resume(run.rock) : rockOf(site, level, site.rows ? pictureSeed() : (Math.random() * 2 ** 32) >>> 0);
-  if (run && rock.load(run.rock)) Object.assign(game, { time: run.time, helped: run.helped, free: run.free }); else saved.run = null;
+  rock = run ? resume(run.rock) : ready ? rock : fresh();
+  if (run && rock.load(run.rock)) Object.assign(game, { time: run.time, helped: run.helped, free: run.free }); else delete saved.runs[runKey()];
   game.shown = rock.saved;
   view.show(rock); view.yaw = site.rows ? -0.42 : -0.62; view.pitch = site.rows ? 0.36 : 0.5; view.idleSpin = 0; view.spin.set(0, 0); view.target = null;
-  view.dwarf.visible = view.perch.visible = true; view.dwarf.cheer = 0;
-  $('name').textContent = site.name; $('gemicon').style.color = RUBY; $('colors').hidden = !rock.color; $('help').hidden = !site.rows;
+  view.menu = false; view.dwarf.visible = view.perch.visible = true; view.dwarf.cheer = 0;
+  $('name').textContent = site.name + (site.rows ? ' ' + (rock.which + 1) : ''); $('gemicon').style.color = RUBY; $('colors').hidden = !rock.color; $('help').hidden = !site.rows;
   setTool('dig'); layout(); hud();
   if (site.rows) {
     const go = () => { game.paused = false; say(run ? '' : START); };
     if (saved.rules) go(); else rules([['Dig', go], ['Show me how', () => { go(); game.lesson = LESSON; hint(true); }, true]]);
   } else if (run) say('');
   else if (!saved.met) {
-    saved.met = true; save(); game.paused = true;
-    panel('First dig?', '<p>There are gems in this rock. Free them without breaking them.</p><p>The first moves can be shown to you.</p>', [
+    saved.met = true; saved.seen[site.id] = 1; save(); game.paused = true;
+    panel('First dig?', `<p>${site.rule}</p><p>Free the gems without breaking them.</p>`, [
       ['Show me', () => { game.paused = false; game.lesson = LESSON; say('Tap any block. The first dig is always safe.'); }],
       ['I know my mines', () => { game.paused = false; say('Dig anywhere. The first dig is safe.'); }, true]]);
+  } else if (!saved.seen[site.id]) { // A new rock: its rule, once.
+    saved.seen[site.id] = 1; save(); game.paused = true;
+    panel(site.name, `<p>${site.rule}</p>`, [['Dig', () => { game.paused = false; say('Dig anywhere. The first dig is safe.'); }]]);
   } else say('Dig anywhere. The first dig is safe.');
 }
 const START = 'Each number counts the picture blocks in the line behind it. <b class="flag">?</b> explains them.';
@@ -359,8 +423,8 @@ function hint(free) {
 
 /** Keeps the result, and gives the stars and the lines for the panel. */
 function score(g) {
-  const count = g.free ? 0 : 1 + (rock.broken ? 0 : 1) + (g.helped ? 0 : 1), key = site.id + level.id, old = saved.best[key], record = old && g.time < old.time;
-  if (!g.free) { saved.best[key] = { stars: Math.max(count, old?.stars || 0), time: Math.min(g.time, old?.time ?? Infinity) }; save(); }
+  const count = g.free ? 0 : 1 + (rock.broken ? 0 : 1) + (g.helped ? 0 : 1), old = saved.best[key()], record = old && g.time < old.time;
+  if (!g.free) { saved.best[key()] = { stars: Math.max(count, old?.stars || 0), time: Math.min(g.time, old?.time ?? Infinity) }; save(); }
   const row = (yes, a, b) => `<div class="score ${yes ? '' : 'no'}"><span>${a}</span><span>${b}</span></div>`;
   return { count, rows: (site.rows ? row(true, 'Pictures', `${found().length} of ${PICTURES[level.id].length}`) : row(true, 'Gems', `${rock.saved} of ${rock.pieces.length}`)) + row(true, 'Time', clock(g.time) + (record ? ', a record' : ''))
     + row(!rock.broken, 'None broken', rock.broken ? rock.broken + (site.rows ? ' cracked' : ' broke') : 'Yes') + row(!g.helped, 'No hints', g.helped ? g.helped + ' used' : 'Yes') };
@@ -368,16 +432,23 @@ function score(g) {
 /** A picture is found: it turns to the front in its colours. */
 async function picture(g) {
   const { name } = rock.picture;
-  saved.pictures[level.id] = [...new Set([...found(), rock.which])]; save();
+  saved.pictures[level.id] = [...new Set([...found(), rock.which])];
+  if (!g.free) { // Kept for each picture: the most stars and the best time.
+    const m = saved.marks[level.id] ||= {}, old = m[rock.which], n = 1 + !rock.broken + !g.helped;
+    m[rock.which] = [Math.max(n, old?.[0] || 0), Math.min(g.time, old?.[1] ?? Infinity)];
+  }
+  // Next: the first one after it that is not found yet, or just the next one.
+  const all = PICTURES[level.id].length, after = [...Array(all).keys()].map((k) => (rock.which + 1 + k) % all);
+  saved.at[level.id] = after.find((k) => !found().includes(k)) ?? after[0]; save();
   play('win'); play('chain', 1.2); view.dwarf.cheer = 1; view.zoom = 1; view.pan.set(0, 0); view.face(); view.idleSpin = 0.25; say(`<b class="flag">${name}!</b>`);
   await wait(4);
   if (game !== g) return;
   const { count, rows } = score(g), harder = LEVELS[LEVELS.indexOf(level) + 1];
-  panel(name, stars(count) + rows, [['Next picture', () => start(true)], ...(harder ? [[`Bigger, as ${harder.name}`, () => { level = harder; saved.level = level.id; save(); start(true); }, true]] : []), ['Rocks', showPick, true]]);
+  panel(name, stars(count) + rows, [['Next puzzle', () => start(false)], ['Puzzles', book, true], ...(harder ? [[`Bigger, as ${harder.name}`, () => { level = harder; start(false); }, true]] : []), ['Main menu', showPick, true]]);
 }
 
 async function finish(after) {
-  const g = game; g.over = true; saved.run = null; save(); clearHint();
+  const g = game; g.over = true; delete saved.runs[runKey()]; save(); clearHint();
   view.setFocus(-1); if (view.cut.depth) view.setCut(0);
   await wait(after + 1.5);
   if (game !== g) return;
@@ -391,14 +462,14 @@ async function finish(after) {
   const next = SITES[(SITES.indexOf(site) + 1) % SITES.length], harder = LEVELS[LEVELS.indexOf(level) + 1];
   say('');
   panel(rock.broken ? 'Dug out' : 'Every gem whole', stars(count) + rows,
-  [['Next: ' + next.name, () => { site = next; showPick(); }], ...(harder ? [[`Again, as ${harder.name}`, () => { level = harder; saved.level = level.id; save(); start(true); }, true]] : [['Again', () => start(true), true]]), ['Rocks', showPick, true]]);
+  [['Next: ' + next.name, () => { site = next; start(false); }], ...(harder ? [[`Again, as ${harder.name}`, () => { level = harder; start(false); }, true]] : [['Again', () => start(true), true]]), ['Main menu', showPick, true]]);
 }
 
 async function lose() {
   const g = game; g.paused = true; play('hot');
   await wait(1);
   if (game !== g) return;
-  panel(site.rows ? 'Three cracks' : 'Three gems broke', '<p>This rock gives no more stars. You can still dig out the rest.</p>', [['Start again', () => start(true)], ['Dig on', () => { g.free = true; g.paused = false; say(''); keep(); }, true], ['Rocks', () => { g.free = true; showPick(); }, true]]);
+  panel(site.rows ? 'Three cracks' : 'Three gems broke', '<p>This rock gives no more stars. You can still dig out the rest.</p>', [['Start again', () => start(true)], ['Dig on', () => { g.free = true; g.paused = false; say(''); keep(); }, true], ['Main menu', () => { g.free = true; showPick(); }, true]]);
 }
 
 // --- Touch: tap digs, hold marks, drag turns, two fingers zoom and move ------------------
@@ -542,16 +613,25 @@ async function boot() {
   $('colors').innerHTML = HUES.map((h, k) => `<button data-k="${k}" style="--c:${h.css}" aria-label="Gems left in ${h.name}"></button>`).join('');
   $('colors').onclick = (e) => { const b = e.target.closest('button'); if (!b || !playing()) return; const f = -2 - b.dataset.k; clearHint(); play('flag', 1.4, 0, 0.4); look(view.focus === f || (rock.dug && !rock.ofColor(+b.dataset.k).length) ? -1 : f); };
   $('mode').onclick = () => setTool(game.tool === 'dig' ? 'mark' : 'dig');
-  $('rocks').onclick = (e) => { const b = e.target.closest('button'); if (b) { play('flag'); choose(SITES.find((q) => q.id === b.dataset.id)); } };
-  $('levels').onclick = (e) => { const b = e.target.closest('button'); if (b) { level = LEVELS.find((l) => l.id === b.dataset.id); saved.level = level.id; choose(site); } };
+  $('rocks').onclick = (e) => { const b = e.target.closest('button'); if (b?.id === 'all') { play('flag'); book(); } else if (b) { play('flag'); site = SITES.find((q) => q.id === b.dataset.id); start(false); } };
+  $('b-levels').onclick = (e) => { const b = e.target.closest('button'); if (b) { level = LEVELS.find((l) => l.id === b.dataset.id); book(); } };
+  $('b-list').onclick = (e) => { const b = e.target.closest('button'); if (b) { play('flag'); saved.at[level.id] = +b.dataset.k; start(false); } };
+  $('b-back').onclick = showPick;
+  $('credits').onclick = credits; $('sound').onclick = () => { saved.sound = !saved.sound; setSound(saved.sound); choose(site); };
+  // A tap on the rock of the menu digs it too.
+  let from = null; s.addEventListener('pointerdown', (e) => { from = $('pick').hidden ? null : [e.clientX, e.clientY]; });
+  s.addEventListener('click', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < WOBBLE && view.pick(e.clientX, e.clientY).cell >= 0) start(false); from = null; });
+  $('levels').onclick = (e) => { const b = e.target.closest('button'); if (b) { level = LEVELS.find((l) => l.id === b.dataset.id); choose(site); } };
   addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('panel').classList.contains('long')) { $('panel').hidden = true; return; }
+    if (e.key === 'Escape' && !$('book').hidden) return showPick();
     if (!playing() || !$('panel').hidden) return;
     const k = e.key.toLowerCase(), slider = document.activeElement === $('slice'), d = { arrowleft: [34, 0], arrowright: [-34, 0], arrowup: [0, 34], arrowdown: [0, -34] }[k];
     if (k === '[' || (slider && k === 'arrowup')) view.setCut(view.cut.depth - 1); else if (k === ']' || (slider && k === 'arrowdown')) view.setCut(view.cut.depth + 1);
     else if (d) { view.drag(...d); view.spin.set(0, 0); e.preventDefault(); }
     else if (k === 'f' || k === 'm') $('mode').click(); else if (k === 'h') hint(false); else if (k === 'escape') { if (view.focus >= 0) look(-1); else menu(); }
   });
-  showPick();
+  $('go').hidden = $('foot').hidden = false; showPick();
   requestAnimationFrame(frame);
   // For the tests in tests/browser.mjs.
   window.blocks = { aim, get rock() { return rock; }, get game() { return game; }, view, tap, mark, hint, choose: (id, l) => { if (l) level = LEVELS.find((x) => x.id === l); choose(SITES.find((q) => q.id === id)); }, start };

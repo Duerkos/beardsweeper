@@ -40,7 +40,7 @@ function fit(length, n, kind, gem, rock) {
 }
 
 /** A model is stored as runs of blocks: 12.3R is twelve empty ones and three red ones. */
-const unpack = (t) => [...t.matchAll(/(\d*)(\D)/g)].flatMap(([, n, c]) => Array(+n || 1).fill(c));
+export const unpack = (t) => [...t.matchAll(/(\d*)(\D)/g)].flatMap(([, n, c]) => Array(+n || 1).fill(c));
 
 export class Picross extends Rock {
   /** clues: which lines show their number, if not as chosen. old: a dig that began when

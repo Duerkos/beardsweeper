@@ -17,7 +17,7 @@ const result = await build({
     setup(b) {
       b.onResolve({ filter: /^assets$/ }, () => ({ path: 'assets', namespace: 'assets' }));
       b.onLoad({ filter: /.*/, namespace: 'assets' }, () => ({
-        contents: `export const IMAGES = ${JSON.stringify(list('.webp', ['void.webp', 'button.webp']))}; export const SOUNDS = ${JSON.stringify(list('.wav'))};`,
+        contents: `export const IMAGES = ${JSON.stringify(list('.webp', ['void.webp', 'button.webp']))}; export const SOUNDS = ${JSON.stringify(list('.wav'))}; export const LICENSE = ${JSON.stringify(readFileSync(path.join(root, 'node_modules/three/LICENSE'), 'utf8'))};`,
       }));
     },
   }],

@@ -1,4 +1,4 @@
-# Block Sweeper
+# Beardsweeper
 
 Minesweeper you dig into: a floating rock of cube blocks with gems inside, in the world of Astro Beards. The sister of Planet Sweeper. Open `index.html` in a browser: it is one file, with no server, install or network needed. Made for phones held upright; a mouse and wide screens work too.
 
@@ -17,12 +17,12 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 | Ferrox | Surface numbers: every side of the cube is a normal minesweeper board, and a number counts the 8 blocks around it on that side. Open all the safe blocks and the shell comes off, with the next cube under it |
 | Prisma | Colour count: the classic numbers, and each of the six colours hides the same number of gems. The coloured buttons count them, and show one colour alone |
 | Riverdale | The classic: a number counts the gems in the 26 blocks around it |
-| Onyx | Picross 3D: a picture hides in the rock. A number counts its blocks in the line behind it: plain is one piece, in a circle two pieces, in a square three or more. Tap a number to clear a line whose blocks are marked, to mark a line that is all picture, or, on a plain number with one end marked, to mark all its blocks from there; hold and slide to mark many. A picture block that is dug cracks. A line without a number gives no clue. The ? button explains it all with drawings |
+| Onyx | A nonogram in 3D: a picture hides in the rock. A number counts its blocks in the line behind it: plain is one piece, in a circle two pieces, in a square three or more. Tap a number to clear a line whose blocks are marked, to mark a line that is all picture, or, on a plain number with one end marked, to mark all its blocks from there; hold and slide to mark many. A picture block that is dug cracks. A line without a number gives no clue. The ? button explains it all with drawings |
 | Glacia | Straight lines: a number counts the gems along the six straight lines from it, all the way through the ice |
 
-Onyx has 12 pictures of 5 by 5 (Cadet), 20 of 10 by 10 (Miner) and 200 models in 3D (Foreman): 15 blocks on the longest side, 5 to 15 on the others. They come in order, and the first one not found yet is next.
+Onyx has 12 pictures of 5 by 5 (Cadet), 20 of 10 by 10 (Miner) and 200 models in 3D (Foreman): 15 blocks on the longest side, 5 to 15 on the others. They come in order, but PUZZLES in the menu lists them all by number, with a word as a small hint until one is found, and the stats of each level. Any of them can be dug.
 
-Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** every shell of Ferrox starts with an opening made for you. A dig is kept when the page closes.
+Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** every shell of Ferrox starts with an opening made for you. Every rock and every nonogram keeps its own dig when the page closes.
 
 Keys: arrows turn, M mark mode, H hint, [ and ] take layers off, Esc menu.
 
@@ -34,8 +34,8 @@ npm test            # the rules: the hints alone clear every kind of rock
 npm run play-test   # plays the built game by touch in Edge (or the browser at BROWSER_PATH), pictures in shots/
 node tools/stats.mjs 30   # how long and how hard the rocks are, for tuning
 ```
-- `src/rules.js` the rules, the fair rocks and the hints (no screen), `src/shells.js` Ferrox, `src/kinds.js` Glacia and Prisma, `src/picross.js` Onyx, `src/pictures.js` its drawings and `tools/models/` its 3D models, made of solids (`kit.mjs` says how). Run `node tools/pictures.mjs` after a change: it checks them, chooses which numbers show and writes `src/clues.js` and `src/models.js`. `src/drawings.js` has the flat drawings that Foreman had before, for digs that began on them, `src/sites.js` the rocks and levels.
+- `src/rules.js` the rules, the fair rocks and the hints (no screen), `src/shells.js` Ferrox, `src/kinds.js` Glacia and Prisma, `src/picross.js` Onyx, `src/hints.js` the word for each picture, `src/pictures.js` its drawings and `tools/models/` its 3D models, made of solids (`kit.mjs` says how). Run `node tools/pictures.mjs` after a change: it checks them, chooses which numbers show and writes `src/clues.js` and `src/models.js`. `src/drawings.js` has the flat drawings that Foreman had before, for digs that began on them, `src/sites.js` the rocks and levels.
 - `src/view.js` the 3D, `src/tiles.js` the block pictures, `src/dwarf.js` the dwarf out of boxes, `src/main.js` the screens and touch, `src/chatter.js` the dwarf's lines.
 
 ## Credits
-Art and lines from Astro Beards (IronBeardCoffee), by way of Planet Sweeper. Sound effects and font by [Kenney](https://kenney.nl) (CC0). [three.js](https://threejs.org) (MIT).
+The game shows them under CREDITS in the menu, with the studio's logo and handles (`credits` in `src/main.js`). Art and lines from Astro Beards (IronBeardCoffee), by way of Planet Sweeper. Sound effects and font by [Kenney](https://kenney.nl) (CC0). [three.js](https://threejs.org) (MIT).

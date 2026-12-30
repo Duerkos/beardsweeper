@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Block Sweeper</title>
-<meta name="claude:search" content="Block Sweeper, a 3D minesweeper game with cube blocks. Turn a floating rock, dig into it block by block, read the numbers that the dug blocks leave behind and free the hidden gems without breaking them. Five rocks, each with its own rule. Works on phones held upright and with a mouse.">
+<title>Beardsweeper</title>
+<meta name="claude:search" content="Beardsweeper, a 3D minesweeper game with cube blocks. Turn a floating rock, dig into it block by block, read the numbers that the dug blocks leave behind and free the hidden gems without breaking them. Five rocks, each with its own rule. Works on phones held upright and with a mouse.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#0b0e16">
 <meta name="mobile-web-app-capable" content="yes">
@@ -35,17 +35,20 @@
   <button id="hint" class="tool"><img alt=""><span>Hint</span></button>
 </footer>
 
-<section id="pick" hidden>
-  <h1>Block Sweeper</h1>
+<section id="pick">
+  <h1>Beardsweeper</h1>
   <div id="gap"></div>
-  <div class="card">
-    <div class="title"><h2 id="p-name"></h2><span id="p-stars"></span></div>
-    <p class="tag"><b id="p-tag"></b><span id="p-info"></span></p>
-    <p id="p-rule"></p>
-    <div id="levels" role="group" aria-label="Difficulty"></div>
-    <button id="go" class="big">Dig</button>
-  </div>
+  <button id="go" class="big" hidden></button>
+  <div id="levels" class="levels" role="group" aria-label="Difficulty"></div>
   <nav id="rocks" aria-label="Rocks"></nav>
+  <div id="foot" hidden><button id="credits">Credits</button><button id="sound"></button></div>
+</section>
+
+<section id="book" hidden>
+  <div class="head"><h2>Nonograms</h2><button id="b-back">Back</button></div>
+  <div id="b-levels" class="levels" role="group" aria-label="Difficulty"></div>
+  <div id="b-list"></div>
+  <div id="b-stats"></div>
 </section>
 
 <div id="panel" hidden><div class="card" role="dialog" aria-modal="true"><h2 id="t-title"></h2><div id="t-body"></div><div id="t-buttons"></div></div></div>

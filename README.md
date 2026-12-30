@@ -37,5 +37,8 @@ node tools/stats.mjs 30   # how long and how hard the rocks are, for tuning
 - `src/rules.js` the rules, the fair rocks and the hints (no screen), `src/shells.js` Ferrox, `src/kinds.js` Glacia and Prisma, `src/picross.js` Onyx, `src/hints.js` the word for each picture, `src/pictures.js` its drawings and `tools/models/` its 3D models, made of solids (`kit.mjs` says how). Run `node tools/pictures.mjs` after a change: it checks them, chooses which numbers show and writes `src/clues.js` and `src/models.js`. `src/drawings.js` has the flat drawings that Foreman had before, for digs that began on them, `src/sites.js` the rocks and levels.
 - `src/view.js` the 3D, `src/tiles.js` the block pictures, `src/dwarf.js` the dwarf out of boxes, `src/main.js` the screens and touch, `src/chatter.js` the dwarf's lines.
 
+## Publishing
+Every push to `main` puts `index.html` on GitHub Pages (`static.yml`) and on itch.io (`deploy-itch.yml`, page `ironbeardcoffee/beardsweeper`). The itch.io one needs the repository secret `BUTLER_API_KEY`, and does nothing without it.
+
 ## Credits
 The game shows them under CREDITS in the menu, with the studio's logo and handles (`credits` in `src/main.js`). Art and lines from Astro Beards (IronBeardCoffee), by way of Planet Sweeper. Sound effects and font by [Kenney](https://kenney.nl) (CC0). [three.js](https://threejs.org) (MIT).

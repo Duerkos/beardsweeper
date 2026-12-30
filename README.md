@@ -22,7 +22,7 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 
 Onyx has 12 pictures of 5 by 5 (Cadet), 20 of 10 by 10 (Miner) and 200 models in 3D (Foreman): 15 blocks on the longest side, 5 to 15 on the others. They come in order, but PUZZLES in the menu lists them all by number, with a word as a small hint until one is found, and the stats of each level. Any of them can be dug.
 
-Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** every shell of Ferrox starts with an opening made for you. Every rock and every nonogram keeps its own dig when the page closes. The browser keeps the save for each site apart, so MOVE SAVE in the menu copies it as text and joins a pasted one with the save that is there: the best of both.
+Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** every shell of Ferrox starts with an opening made for you. Every rock and every nonogram keeps its own dig when the page closes. The browser keeps the save for each site apart, so BACKUP in the menu exports it as text, and joins an imported one with the save that is there: the best of both.
 
 Keys: arrows turn, M mark mode, H hint, [ and ] take layers off, Esc menu.
 

@@ -1,4 +1,4 @@
-# Beardsweeper (repo: block-sweeper)
+# Beardsweeper (repo: beardsweeper, block-sweeper until 2026-12-30)
 Volumetric minesweeper with cube blocks, three.js, one self-contained `index.html`. See README.md for the rules and layout.
 
 - `index.html` is built: edit `src/`, run `npm run build`, and commit both.
@@ -14,7 +14,7 @@ Volumetric minesweeper with cube blocks, three.js, one self-contained `index.htm
 - The rules must be explained clearly in the game itself, not only by hints (Vicente, 2026-12-29): `RULES` in `src/main.js`.
 - A marked block changes colour completely, to one used nowhere else, and red gems must be easy to tell from reddish blocks (Vicente, 2026-12-28). Done as: all gems are rubies, a mark is a ruby red block, and no rock, number or light is red.
 - Every rock must be solvable from what is on screen, with no guess (Vicente, 2026-12-28).
-- The name is **Beardsweeper** (Vicente, 2026-12-30). The repo, the page address and the storage key stay `block-sweeper`, or links and saves break.
+- The name is **Beardsweeper** (Vicente, 2026-12-30). The repo and the page (https://duerkos.github.io/beardsweeper/) were renamed that day. The storage key in `src/main.js` stays `block-sweeper-4`, or everybody loses their saves. Never make a new repo called `block-sweeper`: GitHub's redirect from the old name would stop.
 - **Menu** (Vicente, 2026-12-30: better, but faster into the game): one tap on a row, on the rock or on the big button digs. No rule text there: a rock says its rule once, the first time. Every rock, level and nonogram keeps its own dig (`saved.runs`).
 - In the game Onyx is always a **nonogram**, never a "picross" (Vicente, 2026-12-30). PUZZLES lists them by number for the three levels, with small stats below. Each has one word in `src/hints.js`, a subtle hint until it is found: a new picture needs one, and Vicente must not be told them.
 - Credits follow Astro Beards: Vicente's logo (`assets/studio.webp`, from its studio card) with his itch.io page and handle first, then the makers and the three.js licence. A new sound or asset source goes in.

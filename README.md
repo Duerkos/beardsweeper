@@ -22,7 +22,7 @@ Minesweeper you dig into: a floating rock of cube blocks with gems inside, in th
 
 Onyx has 12 pictures of 5 by 5 (Cadet), 20 of 10 by 10 (Miner) and 200 models in 3D (Foreman): 15 blocks on the longest side, 5 to 15 on the others. They come in order, but PUZZLES in the menu lists them all by number, with a word as a small hint until one is found, and the stats of each level. Any of them can be dug.
 
-Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** every shell of Ferrox starts with an opening made for you. Every rock and every nonogram keeps its own dig when the page closes.
+Three levels (Cadet, Miner, Foreman) change the size, the gems, and whether numbers must be combined. **No rock needs a guess:** every shell of Ferrox starts with an opening made for you. Every rock and every nonogram keeps its own dig when the page closes. The browser keeps the save for each site apart, so BACKUP in the menu exports it as text, and joins an imported one with the save that is there: the best of both.
 
 Keys: arrows turn, M mark mode, H hint, [ and ] take layers off, Esc menu.
 
@@ -35,7 +35,7 @@ npm run play-test   # plays the built game by touch in Edge (or the browser at B
 node tools/stats.mjs 30   # how long and how hard the rocks are, for tuning
 ```
 - `src/rules.js` the rules, the fair rocks and the hints (no screen), `src/shells.js` Ferrox, `src/kinds.js` Glacia and Prisma, `src/picross.js` Onyx, `src/hints.js` the word for each picture, `src/pictures.js` its drawings and `tools/models/` its 3D models, made of solids (`kit.mjs` says how). Run `node tools/pictures.mjs` after a change: it checks them, chooses which numbers show and writes `src/clues.js` and `src/models.js`. `src/drawings.js` has the flat drawings that Foreman had before, for digs that began on them, `src/sites.js` the rocks and levels.
-- `src/view.js` the 3D, `src/tiles.js` the block pictures, `src/dwarf.js` the dwarf out of boxes, `src/main.js` the screens and touch, `src/chatter.js` the dwarf's lines.
+- `src/view.js` the 3D, `src/tiles.js` the block pictures, `src/dwarf.js` the dwarf out of boxes, `src/main.js` the screens and touch, `src/chatter.js` the dwarf's lines, `src/transfer.js` the save as text.
 
 ## Publishing
 Every push to `main` puts `index.html` on GitHub Pages (`static.yml`) and on itch.io (`deploy-itch.yml`, page `ironbeardcoffee/beardsweeper`). The itch.io one needs the repository secret `BUTLER_API_KEY`, and does nothing without it.

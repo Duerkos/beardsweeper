@@ -1,5 +1,6 @@
 // Plays the built game in a real browser with touches on a phone-sized screen.
 //   npm run play-test [-- site,site]      pictures go to shots/
+// In parts, side by side: -- ferrox,prisma only (just those rocks) and -- none (all but the rocks).
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -47,7 +48,7 @@ async function play(t, id, level = id === 'onyx' ? 'cadet' : 'miner') {
     await page.waitForTimeout(100); assert.equal(await page.textContent('#t-title'), 'Digging'); await t.shot('rules-2'); await page.locator('#t-buttons button').first().tap(); await page.waitForTimeout(100);
     assert.equal((await state(page)).panel, false);
     await page.tap('#help'); await page.waitForTimeout(100); assert.ok((await state(page)).panel); await page.locator('#t-buttons button').first().tap(); await page.waitForTimeout(100); await page.locator('#t-buttons button').first().tap(); await page.waitForTimeout(100); assert.equal((await state(page)).panel, false);
-  } else if (await page.locator('#panel').isVisible()) await page.locator('#t-buttons button').nth(1).tap();
+  } else if (await page.locator('#panel').isVisible()) await page.locator('#t-buttons button').last().tap();
   if (id === 'onyx') await t.shot('onyx-start');
   const first = id === 'onyx' ? null : await page.evaluate(() => { const f = blocks.view.free; for (let k = 0; k < 60; k++) { const x = f.x + f.w / 2 + k * 2, y = f.y + f.h / 2, at = blocks.view.pick(x, y); if (at.cell >= 0) return [x, y]; } });
   await page.waitForTimeout(400); if (first) await page.touchscreen.tap(...first); await page.waitForTimeout(200); await settle(page);
@@ -93,7 +94,40 @@ async function play(t, id, level = id === 'onyx' ? 'cadet' : 'miner') {
 
 const t = await open(390, 780), { page } = t;
 await page.waitForTimeout(500);
-for (const id of (process.argv[2] || 'ferrox,prisma,riverdale,onyx,glacia').split(',')) await play(t, id);
+const part = process.argv[2] || 'ferrox,prisma,riverdale,onyx,glacia';
+if (part === 'none') { await page.evaluate(() => localStorage.setItem('block-sweeper-4', JSON.stringify({ met: true, rules: true, seen: { ferrox: 1, prisma: 1, riverdale: 1, glacia: 1 } }))); await page.reload(); await page.waitForFunction(() => window.blocks); }
+else for (const id of part.split(',')) await play(t, id);
+if (process.argv[3] === 'only') { await browser.close(); assert.deepEqual(errors, []); console.log('ok, no errors'); process.exit(0); }
+
+// The menu: a row digs its rock with one tap, and every rock keeps its own dig. The credits.
+{
+  const v = await open(390, 780), { page: q } = v, open1 = () => q.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)), back = async () => { await q.tap('#menu'); await q.locator('#t-buttons button').last().tap(); await q.waitForTimeout(100); };
+  const stored = { best: {}, site: 'ferrox', level: 'cadet', sound: false, met: true, rules: true, seen: { ferrox: 1, riverdale: 1 }, pictures: { cadet: [0, 1] } };
+  await q.evaluate((s) => localStorage.setItem('block-sweeper-4', JSON.stringify(s)), stored); await q.reload(); await q.waitForFunction(() => window.blocks); await q.waitForTimeout(400);
+  await q.touchscreen.tap(195, 200); await q.waitForTimeout(100); assert.equal(await q.textContent('#name'), 'Ferrox', 'a tap on the rock of the menu digs it'); await back();
+  const n = {};
+  for (const id of ['ferrox', 'riverdale']) { await q.tap(`[data-id=${id}]`); await q.waitForTimeout(300); assert.equal(await q.locator('#panel').isVisible(), false); await q.touchscreen.tap(195, 400); await q.waitForTimeout(300); await settle(q); n[id] = await open1(); assert.ok(n[id]); await back(); }
+  await v.shot('menu'); assert.match(await q.textContent('#go'), /^Keep digging/);
+  for (const id of ['ferrox', 'riverdale']) { await q.tap(`[data-id=${id}]`); await q.waitForTimeout(200); assert.equal(await open1(), n[id], 'each rock keeps its dig'); await back(); }
+  await q.tap('[data-id=glacia]'); assert.equal(await q.textContent('#t-title'), 'Glacia', 'a new rock says its rule once'); await q.locator('#t-buttons button').tap(); await back(); await q.tap('[data-id=glacia]'); assert.equal(await q.locator('#panel').isVisible(), false); await back();
+  await q.tap('#credits'); await q.waitForTimeout(200); await v.shot('credits');
+  assert.deepEqual(await q.locator('.studio a').evaluateAll((l) => l.map((a) => a.href)), ['https://ironbeardcoffee.itch.io/', 'https://x.com/IronBeardCoffee', 'https://ironbeardcoffee.itch.io/']);
+  assert.ok(await q.locator('.studio img').evaluate((i) => i.naturalWidth > 0)); await q.locator('#t-buttons button').tap(); console.log('ok menu and credits');
+
+  // The page of nonograms: a word until it is found, any number can be dug, each with its own dig.
+  await q.tap('#all'); await q.waitForTimeout(150); assert.equal(await q.locator('#b-list button').count(), 12); assert.equal(await q.locator('#b-list .has').count(), 2); assert.equal(await q.locator('#b-list .has img').count(), 2); assert.match(await q.textContent('#b-stats'), /2\/12/);
+  for (const [l, all] of [['miner', 20], ['foreman', 200]]) { await q.tap(`#b-levels [data-id=${l}]`); assert.equal(await q.locator('#b-list button').count(), all); }
+  await v.shot('puzzles'); await q.tap('#b-levels [data-id=cadet]');
+  const cell = (k) => q.locator('#b-list button').nth(k), word = await cell(6).locator('span').textContent();
+  const digOne = () => q.evaluate(() => { const i = blocks.rock.gem.indexOf(0); blocks.tap({ cell: i, num: -1, hole: -1, face: 4 }); });
+  await cell(6).tap(); await q.waitForTimeout(150); assert.equal(await q.textContent('#name'), 'Onyx 7'); await digOne(); await q.waitForTimeout(100);
+  await q.tap('#menu'); await q.locator('#t-buttons button', { hasText: 'Puzzles' }).tap(); await q.waitForTimeout(100); assert.equal(await q.locator('#b-list .dug').count(), 1);
+  await cell(4).tap(); await q.waitForTimeout(150); assert.equal(await open1(), 0); await back(); await q.tap('#all'); await cell(6).tap(); await q.waitForTimeout(150); assert.equal(await open1(), 1, 'each nonogram keeps its dig');
+  await q.evaluate(() => { const r = blocks.rock; r.open.forEach((_, i) => { if (!r.gem[i]) r.open[i] = 1; }); r.open[r.gem.indexOf(0)] = 0; blocks.view.show(r); }); await digOne();
+  await q.waitForFunction(() => !document.getElementById('panel').hidden, null, { timeout: 12000 }); await q.locator('#t-buttons button', { hasText: 'Puzzles' }).tap(); await q.waitForTimeout(100);
+  assert.equal(await cell(6).evaluate((b) => b.classList.contains('has')), true); assert.notEqual(await cell(6).locator('span').textContent(), word, 'its name in the place of the word'); assert.ok(await cell(7).evaluate((b) => b.classList.contains('on')), 'the next one is chosen');
+  assert.match(await q.textContent('#b-stats'), /3\/12Found13 stars/); await v.shot('puzzles-found'); await q.tap('#b-back'); assert.ok(await q.locator('#pick').isVisible()); await q.close(); console.log('ok nonogram page');
+}
 
 // Losing: hit three gems, then dig on. A mark guards a block.
 await page.evaluate(() => { blocks.choose('riverdale', 'miner'); blocks.start(true); });
@@ -128,7 +162,7 @@ await page.evaluate(() => { blocks.choose('riverdale', 'miner'); blocks.start(tr
 
 // A closed page keeps the dig.
 const kept = await page.evaluate(() => [...blocks.rock.open].join(''));
-await page.reload(); await page.waitForFunction(() => window.blocks); assert.equal(await page.textContent('#go'), 'Keep digging'); await page.tap('#go');
+await page.reload(); await page.waitForFunction(() => window.blocks); assert.match(await page.textContent('#go'), /^Keep digging/); await page.tap('#go');
 assert.equal(await page.evaluate(() => [...blocks.rock.open].join('')), kept); console.log('ok a dig is kept');
 
 // Onyx: a hold that slides on marks more blocks; the big sizes show and answer.
@@ -148,10 +182,10 @@ console.log('ok big pictures');
   const visit = async (pictures, level) => {
     await v?.page.close(); v = await open(390, 780);
     await v.page.evaluate(([p, l]) => localStorage.setItem('block-sweeper-4', JSON.stringify({ best: {}, site: 'onyx', level: l, sound: false, met: true, rules: true, run: null, pictures: p })), [pictures, level]);
-    await v.page.reload(); await v.page.waitForFunction(() => window.blocks); const info = await v.page.textContent('#p-info'); await v.page.tap('#go'); return [info, await v.page.evaluate(() => blocks.rock.which)];
+    await v.page.reload(); await v.page.waitForFunction(() => window.blocks); const info = await v.page.textContent('#all'); await v.page.tap('#go'); return [info, await v.page.evaluate(() => blocks.rock.which)];
   };
   const [info, which] = await visit({ foreman: [3, 0, 5, 1, 4, 2], cadet: [0] }, 'foreman');
-  assert.match(info, /6 of 200 found/); assert.equal(which, 6, 'the seventh is next');
+  assert.match(info, /6 of 200/); assert.equal(which, 6, 'the seventh is next');
   await v.page.evaluate(() => blocks.start(true)); assert.equal(await v.page.evaluate(() => blocks.rock.which), 6, 'starting again keeps the picture');
   assert.equal((await visit({ miner: [...Array(10).keys()] }, 'miner'))[1], 10); assert.equal((await visit({ cadet: [0, 2] }, 'cadet'))[1], 1);
   assert.ok((await visit({ cadet: [...Array(12).keys()] }, 'cadet'))[1] < 12, 'all found: any of them');
@@ -178,7 +212,7 @@ console.log('ok big pictures');
   const old = { seed: 41, open: '1' + '0'.repeat(1124), mark: '0'.repeat(1125), broken: 1 };
   await q.close(); const o = await open(390, 780);
   await o.page.evaluate((r) => localStorage.setItem('block-sweeper-4', JSON.stringify({ best: {}, site: 'onyx', level: 'foreman', sound: false, met: true, rules: true, run: { site: 'onyx', level: 'foreman', rock: r, time: 60, helped: 0, free: false }, pictures: { foreman: [...Array(41).keys()] } })), old);
-  await o.page.reload(); await o.page.waitForFunction(() => window.blocks); assert.equal(await o.page.textContent('#go'), 'Keep digging'); await o.page.tap('#go');
+  await o.page.reload(); await o.page.waitForFunction(() => window.blocks); assert.match(await o.page.textContent('#go'), /^Keep digging/); await o.page.tap('#go');
   assert.deepEqual(await o.page.evaluate(() => { const r = blocks.rock; return [r.n, r.which, r.broken, r.open[0], r.old]; }), [1125, 41, 1, 1, true]); await o.page.waitForTimeout(400); await o.shot('old-dig');
   await o.page.evaluate(() => { const r = blocks.rock; r.open.forEach((_, i) => { if (!r.gem[i]) r.open[i] = 1; }); r.open[r.gem.indexOf(0)] = 0; blocks.view.show(r); blocks.tap({ cell: r.gem.indexOf(0), num: -1, hole: -1, face: 4 }); });
   await o.page.waitForFunction(() => !document.getElementById('panel').hidden, null, { timeout: 12000 }); await o.page.locator('#t-buttons button').first().tap(); await o.page.waitForTimeout(400);
@@ -222,7 +256,7 @@ assert.ok(under, 'a block lies under the slider'); await t.hold(bx, under.y); as
 await page.tap('#menu'); await page.waitForTimeout(250); await t.shot('menu-panel'); assert.ok((await state(page)).panel, 'the menu opens');
 await page.locator('#t-buttons button').nth(0).tap();
 // A finger that rests on a wall shows what its number counts, and digs nothing if it slides off.
-await page.evaluate(() => { blocks.choose('ferrox', 'miner'); blocks.start(true); }); await page.waitForTimeout(300); await page.touchscreen.tap(195, 400); await page.waitForTimeout(300); await settle(page);
+await page.evaluate(() => { blocks.choose('ferrox', 'miner'); blocks.start(true); }); await page.waitForTimeout(300); if ((await state(page)).panel) await page.locator('#t-buttons button').last().tap(); await page.touchscreen.tap(195, 400); await page.waitForTimeout(300); await settle(page);
 await page.evaluate(() => { blocks.view.setCut(0); blocks.view.glow.clear(); blocks.view.framed.clear(); });
 const wall = await page.evaluate(() => { const v = blocks.view, f = v.free; for (let y = f.y + 60; y < f.y + f.h - 60; y += 9) for (let x = 60; x < 330; x += 9) { const p = v.pick(x, y); if (p.hole >= 0 && blocks.rock.number(p.hole, p.axis)) return [x, y]; } });
 if (wall) { const n = await page.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)); await t.touch('touchStart', wall); await page.waitForTimeout(190); assert.ok(await page.evaluate(() => blocks.view.peek)); await t.shot('peek'); await t.touch('touchMove', [wall[0] + 40, wall[1]]); await t.touch('touchEnd'); assert.equal(await page.evaluate(() => blocks.rock.open.reduce((a, b) => a + b, 0)), n); console.log('ok peek'); }
@@ -230,7 +264,7 @@ assert.ok(wall, 'a surface number can be touched'); assert.equal(await page.loca
 await page.waitForTimeout(500); await page.touchscreen.tap(...wall); await page.waitForTimeout(300); await t.shot('surface'); assert.match(await page.textContent('#say'), /^\d+ gems? (is|are) in the /); console.log('ok a tap on a surface number');
 
 for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) {
-  const v = await open(w, h, 1); await v.page.waitForTimeout(400); await v.shot(`menu-${w}`);
+  const v = await open(w, h, 1); await v.page.waitForTimeout(400); await v.shot(`menu-${w}`); assert.ok(await v.page.evaluate(() => [...document.querySelectorAll('#pick button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 6; })), 'the whole menu is in view');
   await v.page.evaluate((w) => { blocks.choose(w > 800 ? 'riverdale' : 'ferrox', 'foreman'); blocks.start(true); document.getElementById('panel').hidden = true; blocks.game.paused = false; }, w);
   await v.page.waitForTimeout(300); await v.page.evaluate(() => { const r = blocks.rock; blocks.tap({ cell: [...r.gem.keys()].filter((i) => r.geo.nb[i].length < 6).at(-1), num: -1, face: 2 }); });
   if (w === 360) { await v.page.evaluate(() => { blocks.choose('onyx', 'cadet'); blocks.start(true); }); await v.page.waitForTimeout(200); await v.shot('rules-360'); assert.ok(await v.page.evaluate(() => { const c = document.querySelector('#panel .card'); return c.scrollHeight <= c.clientHeight + 1; }), 'the rules fit a small screen'); await v.page.evaluate(() => { const b = document.querySelector('#panel .card'); b.scrollTop = 9999; }); await v.shot('rules-360-end'); await v.page.locator('#t-buttons button').first().tap(); await v.page.waitForTimeout(100); await v.page.locator('#t-buttons button').nth(1).tap(); await v.page.waitForTimeout(900); await v.shot('rules-360-lesson'); continue; }

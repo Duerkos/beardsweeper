@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { SITES, LEVELS, rockOf } from '../src/sites.js';
 const S = Object.fromEntries(SITES.map((s) => [s.id, s]));
 import { PICTURES } from '../src/pictures.js';
+import { WORDS } from '../src/hints.js';
 import { DRAWINGS } from '../src/drawings.js';
 import { Picross } from '../src/picross.js';
 
@@ -157,4 +158,9 @@ test('one number is enough to be sure of a gem', () => {
   const p = rockOf(S.onyx, LEVELS[0], 0); let sure = 0;
   for (let i = 0; i < p.n; i++) if (p.sure(i)) { sure++; assert.ok(p.gem[i]); }
   assert.ok(sure > 0);
+});
+
+test('Onyx: every picture has a word of its own that does not give it away', () => {
+  const all = Object.values(WORDS).flat(); assert.equal(new Set(all).size, all.length);
+  for (const l in PICTURES) { assert.equal(WORDS[l].length, PICTURES[l].length); PICTURES[l].forEach((p, k) => { const w = WORDS[l][k].toLowerCase(); assert.ok(w.length <= 10 && !p.name.toLowerCase().split(' ').some((x) => x.length > 2 && (x.includes(w) || w.includes(x))), `${l} ${k + 1}`); }); }
 });

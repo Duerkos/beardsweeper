@@ -1,4 +1,4 @@
-// What the three dwarves say. Edit the text freely, up to 44 characters a line.
+// What the three dwarves say. Edit the text freely, up to 48 characters a line.
 // The lines under "Astro Beards" are Vicente's own (data/crew/chatter.cfg there), without
 // those about gas, charges, lava, tunnels and planets. The ones under "Beardsweeper" are
 // for this game. Ask Vicente before adding new ones.
@@ -41,7 +41,7 @@ export const TALK = {
     "Rust and ruin!", "An asteroid has better manners!", "Elves name warships after flowers.", "An elf calls it nature. It's a mess.", "An elf fleet! All shine, no rivets.",
     "They grow their ships. GROW them!", "Who set my helmet to elvish?", "No one hears you snore in space? Ha!", "Signed for a year. Ninety ago.",
     // Beardsweeper
-    "Who makes a rock out of cubes?", "You spin the rock and I get dizzy.", "An elf would ask the ruby to come out.", "We dig up rubies and I'm paid in stew.", "I count the gems. Then I count the crew.",
+    "Who makes a rock out of cubes?", "You spin the rock and I get dizzy.", "An elf would ask the ruby to come out.", "We dig up rubies and I'm paid in stew.", "So many rubies are going to make them worthless.",
   ],
 };
 

@@ -7,7 +7,7 @@ body { font: 16px/1.35 Future, 'Trebuchet MS', sans-serif; color: var(--text); b
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 button { font: inherit; color: var(--text); background: none; border: 0; cursor: pointer; touch-action: manipulation; padding: 0; }
-button:focus-visible, 
+button:focus-visible { outline: 3px solid var(--cyan); }
 #hud { position: fixed; top: 0; left: 0; right: 0; padding: 8px 10px 0; pointer-events: none; }
 .row { display: flex; align-items: center; gap: 8px; }
 .row > * { background: rgba(16, 22, 38, .88); border: 2px solid var(--line); border-radius: 8px; height: 44px; display: flex; align-items: center; }
@@ -85,6 +85,15 @@ h2 { font-weight: normal; font-size: 24px; line-height: 1.1; }
 #t-body { font-size: 16px; } #t-body p { margin: 0 0 9px; }
 #t-body .score { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 8px 0; }
 #t-body .score.no { color: #7d89a6; } #t-body .stars { display: flex; justify-content: center; margin-bottom: 10px; } #t-body .stars svg { width: 44px; height: 44px; }
+.volume { display: flex; justify-content: space-between; } .volume output { color: var(--gold); }
+#volume { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; margin: 0 0 6px; background: none; cursor: pointer; touch-action: none; }
+#volume::-webkit-slider-runnable-track { height: 14px; border-radius: 9px; border: 2px solid var(--line); background: linear-gradient(90deg, var(--gold) var(--v), #0c111d var(--v)); }
+#volume::-moz-range-track { height: 10px; border-radius: 9px; border: 2px solid var(--line); background: linear-gradient(90deg, var(--gold) var(--v), #0c111d var(--v)); }
+#volume::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; margin-top: -13px; border-radius: 9px; background: var(--navy); border: 3px solid var(--soft); box-shadow: inset 0 -5px 0 #0f1525; }
+#volume::-moz-range-thumb { box-sizing: border-box; width: 36px; height: 36px; border-radius: 9px; background: var(--navy); border: 3px solid var(--soft); box-shadow: inset 0 -5px 0 #0f1525; }
+#volume:focus-visible { outline: 3px solid var(--cyan); border-radius: 8px; }
+#views button { font-size: 12px; }
+.set { display: block; width: 100%; height: 48px; margin-bottom: 8px; border: 2px solid var(--line); border-radius: 8px; background: rgba(16, 23, 41, .92); }
 #help { font-size: 24px; color: var(--gold); justify-content: center; }
 .rule { border-top: 1px solid var(--line); padding: 6px 0 7px; font-size: 15px; line-height: 19px; } #t-body .rule p { margin: 4px 0 0; } #t-body b { font-weight: normal; color: var(--gold); }
 .line { display: flex; gap: 3px; } .line i { width: 28px; height: 28px; border-radius: 4px; display: grid; place-items: center; font-style: normal; font-size: 18px; }

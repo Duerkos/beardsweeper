@@ -114,6 +114,34 @@ if (process.argv[3] === 'only') { await browser.close(); assert.deepEqual(errors
   assert.deepEqual(await q.locator('.studio a').evaluateAll((l) => l.map((a) => a.href)), ['https://ironbeardcoffee.itch.io/', 'https://x.com/IronBeardCoffee', 'https://ironbeardcoffee.itch.io/']);
   assert.ok(await q.locator('.studio img').evaluate((i) => i.naturalWidth > 0)); await q.locator('#t-buttons button').tap(); console.log('ok menu and credits');
 
+  // The options: the volume by touch, and the way back into a dig. No choice of view where the window can't turn.
+  await q.tap('#options'); await q.waitForTimeout(100); assert.equal(await q.locator('#views').count(), 0);
+  const bar = await q.locator('#volume').boundingBox(), at = (k) => [bar.x + 18 + (bar.width - 36) * k, bar.y + bar.height / 2];
+  await v.touch('touchStart', at(1)); for (const k of [0.8, 0.6, 0.4]) await v.touch('touchMove', at(k)); await v.touch('touchEnd'); await q.waitForTimeout(100);
+  const kept = () => q.evaluate(() => { const s = JSON.parse(localStorage.getItem('block-sweeper-4')); return [s.volume, s.sound]; });
+  assert.deepEqual(await kept(), [0.4, true], 'the volume follows the finger, and turns the sound on'); assert.equal(await q.textContent('#loud'), '40%');
+  await q.tap('#sound'); assert.deepEqual(await kept(), [0.4, false]); await q.locator('#t-buttons button').tap();
+  await q.tap('[data-id=ferrox]'); await q.waitForTimeout(200); await q.tap('#menu'); await q.locator('#t-buttons button', { hasText: 'Options' }).tap(); assert.equal(await q.textContent('#t-title'), 'Options');
+  await q.locator('#t-buttons button').tap(); assert.equal(await q.textContent('#t-title'), 'Ferrox'); await q.locator('#t-buttons button').last().tap(); await q.waitForTimeout(100);
+
+  // An Android phone: portrait from the start, also when the page around it (itch.io) locks it on its side.
+  for (const [w, h] of [[390, 780], [780, 390]]) {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36' }), p = await c.newPage();
+    p.on('pageerror', (e) => errors.push(e.stack));
+    await p.addInitScript(() => { // Chromium's answer: only full screen can be locked.
+      window.way = 'none'; const o = ScreenOrientation.prototype;
+      o.lock = async (v) => { if (!window.framed && !document.fullscreenElement) throw new DOMException('not full screen', 'SecurityError'); window.way = v; }; o.unlock = () => { window.way = 'free'; };
+    });
+    await p.goto(url); await p.waitForFunction(() => window.blocks); const way = () => p.evaluate(() => window.way);
+    assert.equal(await way(), 'none'); await p.tap('#options'); await p.waitForTimeout(150); await p.screenshot({ path: path.join(shots, `options-${w > h ? 'wide' : 'tall'}.png`) });
+    assert.equal(await p.textContent('#views .on'), 'Portrait'); assert.equal(await p.evaluate(() => !!document.fullscreenElement), false, 'no full screen unasked');
+    await p.evaluate(() => { window.framed = true; window.way = 'landscape'; screen.orientation.dispatchEvent(new Event('change')); }); await p.waitForTimeout(50); assert.equal(await way(), 'portrait', 'takes the lock over');
+    await p.tap('[data-v=auto]'); assert.equal(await way(), 'free'); await p.evaluate(() => { window.framed = false; window.way = 'none'; });
+    await p.tap('[data-v=landscape]'); await p.waitForFunction(() => window.way === 'landscape' && document.fullscreenElement); assert.equal(await p.textContent('#full'), 'Full screen: on');
+    await p.reload(); await p.waitForFunction(() => window.blocks); await p.tap('#options'); assert.equal(await p.textContent('#views .on'), 'Landscape', 'the choice is kept'); await c.close();
+  }
+  console.log('ok options');
+
   // A save goes by text to another browser, and the two are joined.
   await q.tap('#backup'); await q.waitForTimeout(150); await v.shot('backup'); await q.locator('#t-buttons button').nth(0).tap(); await q.waitForFunction(() => /Copied|below/.test(document.getElementById('t-body').textContent));
   await q.locator('#t-buttons button').last().tap(); await q.tap('#backup'); await q.waitForTimeout(150);

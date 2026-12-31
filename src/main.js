@@ -11,6 +11,7 @@ import { TALK, HERE, WORD } from './chatter.js';
 import { DWARVES } from './dwarf.js';
 import { encode, decode, join } from './transfer.js';
 import { wake, setSound, play, crumble } from './audio.js';
+import { VIEWS, canTurn, canFill, setView, toggleFull, watchView } from './phone.js';
 import { IMAGES, SOUNDS, LICENSE } from 'assets';
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +25,7 @@ const SHARD = (on) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path 
 
 // --- What is kept between visits ---------------------------------------------
 const KEY = 'block-sweeper-4', OLD = 'block-sweeper-3';
-let saved = { best: {}, site: 'ferrox', level: 'cadet', sound: true, met: false, runs: {}, at: {}, marks: {} };
+let saved = { best: {}, site: 'ferrox', level: 'cadet', sound: true, volume: 1, view: 'portrait', met: false, runs: {}, at: {}, marks: {} };
 try {
   const old = localStorage.getItem(KEY) ? null : JSON.parse(localStorage.getItem(OLD));
   saved = { ...saved, ...JSON.parse(localStorage.getItem(KEY)), ...old };
@@ -34,6 +35,8 @@ try {
   if (!saved.pictures) { saved.pictures = {}; for (const l of ['cadet', 'miner', 'foreman']) delete saved.best['onyx' + l]; if (saved.run?.site === 'onyx') saved.run = null; }
 } catch { /* a private window */ }
 saved.pictures ||= {};
+if (!(saved.volume >= 0 && saved.volume <= 1)) saved.volume = 1;
+if (!VIEWS[saved.view]) saved.view = 'portrait';
 // One dig is kept for every rock and level, and for every picture. Until 2026-12-30 it was one in all.
 if (saved.run) {
   const { site: s, level: l, rock: k } = saved.run, all = k.v || l !== 'foreman' ? PICTURES[l] : DRAWINGS;
@@ -106,7 +109,6 @@ function choose(s) {
     const best = saved.best[key(q)];
     return `<div><button data-id="${q.id}"><img src="${icons[q.id]}" alt=""><span><b>${q.name}</b><small>${q.tag}</small></span><span class="end">${!q.rows && best ? stars(best.stars) : ''}<small>${saved.runs[runKey(q)] ? '<b>Digging</b>' : !q.rows && best ? clock(best.time) : ''}</small></span></button>${q.rows ? `<button id="all"><span>Puzzles<small>${found().length} of ${PICTURES[level.id].length}</small></span></button>` : ''}</div>`;
   }).join('');
-  $('sound').textContent = saved.sound ? 'Sound: on' : 'Sound: off';
   layout();
 }
 const icons = {};
@@ -168,6 +170,27 @@ function credits() {
   $('t-body').scrollTop = 0;
 }
 
+/** The sound, and on phones which way up the game stands. These stay on this device: a backup has none of them. */
+function options(back) {
+  panel('Options', `<label class="volume" for="volume">Volume<output id="loud"></output></label><input id="volume" type="range" min="0" max="100" step="5" value="${Math.round(saved.volume * 100)}">
+<button id="sound" class="set"></button>${canFill() ? '<button id="full" class="set"></button>' : ''}
+${canTurn() ? `<div id="views" class="levels" role="group" aria-label="Which way up">${Object.entries(VIEWS).map(([v, name]) => `<button data-v="${v}">${name}</button>`).join('')}</div>` : ''}`, [['Back', back]]);
+  const set = () => { setSound(saved.sound, saved.volume); save(); labels(); };
+  $('volume').oninput = (e) => { saved.volume = e.target.value / 100; saved.sound = saved.volume > 0; set(); };
+  $('volume').onchange = () => play('chain'); // To hear how loud it is now.
+  $('sound').onclick = () => { saved.sound = !saved.sound; if (saved.sound && !saved.volume) $('volume').value = 100 * (saved.volume = 0.5); set(); play('chain'); };
+  if (canFill()) $('full').onclick = toggleFull;
+  if (canTurn()) $('views').onclick = (e) => { const b = e.target.closest('button'); if (b) { saved.view = b.dataset.v; save(); labels(); setView(saved.view, true); } };
+  labels();
+}
+function labels() {
+  if (!$('volume')) return;
+  $('loud').textContent = Math.round(saved.volume * 100) + '%'; $('volume').style.setProperty('--v', saved.volume * 100 + '%');
+  $('sound').textContent = saved.sound ? 'Sound: on' : 'Sound: off';
+  if ($('full')) $('full').textContent = document.fullscreenElement ? 'Full screen: on' : 'Full screen: off';
+  for (const b of $('views')?.children || []) { b.classList.toggle('on', b.dataset.v === saved.view); b.setAttribute('aria-pressed', b.dataset.v === saved.view); }
+}
+
 /** The save as text: to the clipboard, and back from a text that was pasted. */
 async function backup() {
   const code = await encode(saved); // Before the tap on Export: a browser only copies right after one.
@@ -222,7 +245,7 @@ function menu() {
   if (!game || game.over) return;
   game.paused = true;
   const go = () => { game.paused = false; };
-  panel(site.name, HOW(), [['Keep digging', go], ...(site.rows ? [['Puzzles', book, true]] : []), [saved.sound ? 'Sound: on' : 'Sound: off', () => { saved.sound = !saved.sound; setSound(saved.sound); save(); menu(); }, true], ['Start again', () => start(true), true], ['Main menu', showPick, true]]);
+  panel(site.name, HOW(), [['Keep digging', go], ...(site.rows ? [['Puzzles', book, true]] : []), ['Options', () => options(menu), true], ['Start again', () => start(true), true], ['Main menu', showPick, true]]);
 }
 
 // --- One rock ------------------------------------------------------------------
@@ -620,7 +643,7 @@ async function boot() {
   icons.mark = rubyIcon();
   view = new View($('stage'), images);
   site = SITES.find((s) => s.id === saved.site) || SITES[0]; level = LEVELS.find((l) => l.id === saved.level) || LEVELS[0];
-  setSound(saved.sound); view.oncut = knob;
+  setSound(saved.sound, saved.volume); setView(saved.view); watchView(); view.oncut = knob;
   $('hint').querySelector('img').src = IMAGES.icon_hint;
   const s = $('stage');
   s.addEventListener('pointerdown', down); s.addEventListener('pointermove', move); s.addEventListener('pointerup', up); s.addEventListener('pointercancel', up);
@@ -655,7 +678,8 @@ async function boot() {
   $('b-levels').onclick = (e) => { const b = e.target.closest('button'); if (b) { level = LEVELS.find((l) => l.id === b.dataset.id); book(); } };
   $('b-list').onclick = (e) => { const b = e.target.closest('button'); if (b) { play('flag'); saved.at[level.id] = +b.dataset.k; start(false); } };
   $('b-back').onclick = showPick;
-  $('credits').onclick = credits; $('backup').onclick = backup; $('sound').onclick = () => { saved.sound = !saved.sound; setSound(saved.sound); choose(site); };
+  $('credits').onclick = credits; $('backup').onclick = backup; $('options').onclick = () => options();
+  addEventListener('fullscreenchange', labels);
   // A tap on the rock of the menu digs it too.
   let from = null; s.addEventListener('pointerdown', (e) => { from = $('pick').hidden ? null : [e.clientX, e.clientY]; });
   s.addEventListener('click', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < WOBBLE && view.pick(e.clientX, e.clientY).cell >= 0) start(false); from = null; });

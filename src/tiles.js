@@ -52,23 +52,28 @@ export function blockTexture(look, images, colors) {
   return t;
 }
 
-/** The numbers 0 to 26, FRAME, which goes around one that is pointed at, and the
- *  signs of a picross number: in two pieces, and in three or more. */
-export const FRAME = 31, RING = 30, BOX = 29;
+/** The numbers 0 to 26, FRAME, which goes around one that is pointed at, the signs of
+ *  a nonogram number: in two pieces, and in three or more, and ASK, for no number. */
+export const FRAME = 31, RING = 30, BOX = 29, ASK = 28;
 const colorOf = (n) => DIGITS[Math.min(n, DIGITS.length - 1)];
-export function digitTexture() {
+function digitSheet() {
   const S = 128, c = Object.assign(document.createElement('canvas'), { width: S * 8, height: S * 4 }), g = c.getContext('2d');
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#090c14'; g.lineWidth = 22;
+  g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#090c14'; g.lineWidth = 22;
+  // The letters are 5/8 of the font's size high: this puts their middle in the middle of the tile.
+  const write = (text, k, size, color) => { const x = (k % 8 + 0.5) * S, y = (Math.floor(k / 8) + 0.5) * S + size * 0.3125; g.font = `${size}px Future, sans-serif`; g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y); };
   for (let n = 0; n < 27; n++) {
-    const x = (n % 8 + 0.5) * S, y = (Math.floor(n / 8) + 0.5) * S - 1;
-    g.font = `${n > 9 ? 78 : 104}px Future, sans-serif`; g.strokeText(n, x, y); g.fillStyle = colorOf(n); g.fillText(n, x, y);
+    write(n, n, n > 9 ? 78 : 104, colorOf(n));
   }
+  write('?', ASK, 92, '#c3cde4');
   g.strokeStyle = '#fff'; g.lineWidth = 11; g.strokeRect(7 * S + 7, 3 * S + 7, S - 14, S - 14);
   for (const [color, wide] of [['#090c14', 19], ['#fff', 8]]) {
     g.strokeStyle = color; g.lineWidth = wide;
     g.beginPath(); g.arc(6.5 * S, 3.5 * S, S / 2 - 12, 0, 7); g.stroke(); g.strokeRect(5 * S + 13, 3 * S + 13, S - 26, S - 26);
   }
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;
+  return c;
+}
+export function digitTexture() {
+  const t = new THREE.CanvasTexture(digitSheet()); t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;
   return t;
 }
 export const digitUV = (k) => [(k % 8) / 8 + 0.001, 1 - (Math.floor(k / 8) + 1) / 4 + 0.002, 0.123, 0.246];
@@ -81,6 +86,17 @@ export function cubeIcon(look, images, colors) {
   const [a, b, d] = colors ? [TILE.hue, TILE.mark, TILE.hue + 2] : [0, TILE.mark, 1];
   side(a, [44, 22, -44, 22, 48, 4], 0); side(b, [44, 22, 0, 48, 4, 26], 0.05); side(d, [44, -22, 0, 48, 48, 48], 0.42);
   return c.toDataURL();
+}
+/** One face of a block just as it looks in a nonogram, for the rules: its number with its sign, or ASK. */
+export function faceIcons(look, images, faces) {
+  const src = blockTexture(look, images).image, sheet = digitSheet(), S = 128;
+  return faces.map(([k, sign]) => {
+    const c = Object.assign(document.createElement('canvas'), { width: S, height: S }), g = c.getContext('2d');
+    g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0, P, P, 0, 0, S, S); g.imageSmoothingEnabled = true;
+    const put = (n, size) => g.drawImage(sheet, (n % 8) * S, Math.floor(n / 8) * S, S, S, S / 2 - size, S / 2 - size, size * 2, size * 2);
+    put(k, S * (sign ? 0.32 : 0.42)); if (sign) put(sign, S * 0.48);
+    return c.toDataURL();
+  });
 }
 /** A whole ruby block, for the mark button. */
 export function rubyIcon() {

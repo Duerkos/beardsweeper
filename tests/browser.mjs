@@ -50,7 +50,10 @@ async function play(t, id, level = id === 'onyx' ? 'cadet' : 'miner') {
     assert.equal((await state(page)).panel, false);
     await page.tap('#help'); await page.waitForTimeout(100); assert.ok((await state(page)).panel); await page.locator('#t-buttons button').first().tap(); await page.waitForTimeout(100); await page.locator('#t-buttons button').first().tap(); await page.waitForTimeout(100); assert.equal((await state(page)).panel, false);
   } else if (await page.locator('#panel').isVisible()) await page.locator('#t-buttons button').last().tap();
-  if (id === 'onyx') await t.shot('onyx-start');
+  if (id === 'onyx') { // Both ends of every line say something: its number and sign, or a ?.
+    await page.waitForTimeout(300); await t.shot('onyx-start');
+    assert.ok(await page.evaluate(() => { const l = blocks.rock.lines; return l.some((q) => !q.shown) && blocks.view.digits.geometry.attributes.position.count / 4 === l.reduce((s, q) => s + (q.shown && q.kind > 1 ? 4 : 2), 0); }), 'no face is blank');
+  }
   const first = id === 'onyx' ? null : await page.evaluate(() => { const f = blocks.view.free; for (let k = 0; k < 60; k++) { const x = f.x + f.w / 2 + k * 2, y = f.y + f.h / 2, at = blocks.view.pick(x, y); if (at.cell >= 0) return [x, y]; } });
   await page.waitForTimeout(400); if (first) await page.touchscreen.tap(...first); await page.waitForTimeout(200); await settle(page);
   assert.ok((await state(page)).dug, 'the first tap digs');
@@ -333,7 +336,7 @@ for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) {
   const v = await open(w, h, 1); await v.page.waitForTimeout(400); await v.shot(`menu-${w}`); assert.ok(await v.page.evaluate(() => [...document.querySelectorAll('#pick button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 6; })), 'the whole menu is in view');
   await v.page.evaluate((w) => { blocks.choose(w > 800 ? 'riverdale' : 'ferrox', 'foreman'); blocks.start(true); document.getElementById('panel').hidden = true; blocks.game.paused = false; }, w);
   await v.page.waitForTimeout(300); await v.page.evaluate(() => { const r = blocks.rock; blocks.tap({ cell: [...r.gem.keys()].filter((i) => r.geo.nb[i].length < 6).at(-1), num: -1, face: 2 }); });
-  if (w === 360) { await v.page.evaluate(() => { blocks.choose('onyx', 'cadet'); blocks.start(true); }); await v.page.waitForTimeout(200); await v.shot('rules-360'); assert.ok(await v.page.evaluate(() => { const c = document.querySelector('#panel .card'); return c.scrollHeight <= c.clientHeight + 1; }), 'the rules fit a small screen'); await v.page.evaluate(() => { const b = document.querySelector('#panel .card'); b.scrollTop = 9999; }); await v.shot('rules-360-end'); await v.page.locator('#t-buttons button').first().tap(); await v.page.waitForTimeout(100); await v.page.locator('#t-buttons button').nth(1).tap(); await v.page.waitForTimeout(900); await v.shot('rules-360-lesson'); continue; }
+  if (w === 360) { await v.page.evaluate(() => { blocks.choose('onyx', 'cadet'); blocks.start(true); }); await v.page.waitForTimeout(200); await v.shot('rules-360'); assert.ok(await v.page.evaluate(() => { return ['.card', '#t-body'].every((k) => { const c = document.querySelector('#panel ' + k); return c.scrollHeight <= c.clientHeight + 1; }) && document.querySelectorAll('#t-body .face').length === 5; }), 'the rules and their pictures fit a small screen'); await v.page.evaluate(() => { const b = document.querySelector('#panel .card'); b.scrollTop = 9999; }); await v.shot('rules-360-end'); await v.page.locator('#t-buttons button').first().tap(); await v.page.waitForTimeout(100); await v.page.locator('#t-buttons button').nth(1).tap(); await v.page.waitForTimeout(900); await v.shot('rules-360-lesson'); continue; }
   await v.page.waitForTimeout(1200); await v.page.evaluate(() => blocks.hint()); await v.page.waitForTimeout(900); await v.shot(`dig-${w}`);
 }
 await browser.close();

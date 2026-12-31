@@ -6,7 +6,7 @@ import { PICTURES, PAINT } from './pictures.js';
 import { DRAWINGS } from './drawings.js';
 import { WORDS } from './hints.js';
 import { unpack } from './picross.js';
-import { cubeIcon, rubyIcon } from './tiles.js';
+import { cubeIcon, rubyIcon, faceIcons, RING, BOX, ASK } from './tiles.js';
 import { TALK, HERE, WORD } from './chatter.js';
 import { DWARVES } from './dwarf.js';
 import { encode, decode, join } from './transfer.js';
@@ -147,7 +147,7 @@ function book() {
 /** A panel over the rock. buttons: [text, what it does, quiet]. */
 function panel(title, body, buttons, long) {
   $('panel').classList.toggle('long', !!long);
-  $('t-title').textContent = title; $('t-body').innerHTML = body;
+  $('t-title').textContent = title; $('t-body').innerHTML = body; $('t-body').scrollTop = 0;
   $('t-buttons').replaceChildren(...buttons.map(([text, act, quiet]) => {
     const b = document.createElement('button');
     b.className = 'big' + (quiet ? ' quiet' : ''); b.textContent = text;
@@ -215,20 +215,22 @@ async function backup() {
   show('Export copies your save as text. Keep it as a backup, or import it on another site or phone.');
 }
 
-const HOW = () => (site.rows ? RULES[1][1] : `<p><b>Tap</b> a block to dig, <b>hold</b> it to mark it as a gem. <b>Drag</b> to turn the rock, pinch to zoom.</p>
+const HOW = () => (site.rows ? '' : `<p><b>Tap</b> a block to dig, <b>hold</b> it to mark it as a gem. <b>Drag</b> to turn the rock, pinch to zoom.</p>
 <p>${site.how} Tap a number to see just the blocks it counts. When its gems are marked, a tap digs the rest.</p>
 <p>${site.flat ? 'When every safe block is open, the gems come loose with the shell' : 'A gem comes loose when all the rock at its sides is dug'}. Hit it before that and it breaks.</p>`);
 
-/** The rules of Onyx, with drawn lines of five blocks: # is picture, . is not, ? unknown. */
-const line = (sign, kind, cells, title, text) => `<div class="rule"><div class="line"><i class="num ${kind}">${sign ? `<span style="color:${sign === '2' ? '#8dff7a' : sign === '3' ? '#ffc23d' : '#fff'}">${sign}</span>` : ''}</i>${[...cells].map((c) => `<i class="${c === '#' ? 'pic' : c === '?' ? 'what' : 'dug'}">${c === '?' ? '?' : ''}</i>`).join('')}</div><p><b>${title}</b> ${text}</p></div>`;
+/** The rules of Onyx. Each line shows the face of a block as it is in the game, and five
+ *  blocks behind it: # is picture, . is not, ? unknown. */
+const line = (face, cells, title, text) => `<div class="rule"><img class="face" src="${icons.faces[face]}" alt=""><div><p><b>${title}:</b> ${text}</p><div class="line">${[...cells].map((c) => (c === '#' ? `<img src="${icons.mark}" alt="">` : `<i class="${c === '?' ? 'what' : ''}">${c === '?' ? '?' : ''}</i>`)).join('')}</div></div></div>`;
+const FACES = [[3], [3, RING], [3, BOX], [0], [ASK]];
 const RULES = [
-  ['The numbers', `<p>A number counts the picture blocks in the whole line behind it.</p>
-${line('3', '', '.###.', 'Plain:', 'all in one piece.')}
-${line('3', 'ring', '##.#.', 'Circle:', 'in two pieces.')}
-${line('3', 'box', '#.#.#', 'Square:', 'in three or more.')}
-${line('0', '', '.....', 'Zero:', 'dig the whole line.')}
-${line('', '', '?????', 'No number:', 'no clue. It is not a zero: any of these can be picture, or none. The lines that cross it tell you.')}`],
-  ['Digging', `<p><b>Tap</b> a block to dig it. If it was part of the picture it cracks, but it stays.</p>
+  ['The numbers', () => `<p>A number counts the picture blocks in the whole line behind it.</p>
+${line(0, '.###.', 'Plain', 'all in one piece.')}
+${line(1, '##.#.', 'Circle', 'in two pieces.')}
+${line(2, '#.#.#', 'Square', 'in three or more.')}
+${line(3, '.....', 'Zero', 'dig the whole line.')}
+${line(4, '?????', '?', 'no clue, but picture can be behind it. The lines that cross it tell you.')}`],
+  ['Digging', () => `<p><b>Tap</b> a block to dig it. If it was part of the picture it cracks, but it stays.</p>
 <p><b>Hold</b> a block to mark it as picture. Keep holding and slide to mark more.</p>
 <p><b>Tap a number</b> when all its blocks are marked, and the rest of its line is dug. When only its blocks are left, the tap marks them.</p>
 <p><b>One end known?</b> Mark it and tap a plain number: all its blocks are marked from that end.</p>
@@ -239,15 +241,15 @@ ${line('', '', '?????', 'No number:', 'no clue. It is not a zero: any of these c
 function rules(last) {
   if (!game || game.over) return;
   game.paused = true; saved.rules = true; save();
-  const page = (k) => panel(...RULES[k], k ? [...last, ['Back', () => page(0), true]] : [['Next', () => page(1)]]);
-  page(0); $('panel').firstElementChild.scrollTop = 0;
+  const page = (k) => panel(RULES[k][0], RULES[k][1](), k ? [...last, ['Back', () => page(0), true]] : [['Next', () => page(1)]]);
+  page(0);
 }
 
 function menu() {
   if (!game || game.over) return;
   game.paused = true;
   const go = () => { game.paused = false; };
-  panel(site.name, HOW(), [['Keep digging', go], ...(site.rows ? [['Puzzles', book, true]] : []), ['Options', () => options(menu), true], ['Start again', () => start(true), true], ['Main menu', showPick, true]]);
+  panel(site.name, HOW(), [['Keep digging', go], ...(site.rows ? [['Puzzles', book, true], ['The rules', () => rules([['Keep digging', go]]), true]] : []), ['Options', () => options(menu), true], ['Start again', () => start(true), true], ['Main menu', showPick, true]]);
 }
 
 // --- One rock ------------------------------------------------------------------
@@ -279,7 +281,7 @@ function start(again) {
     panel(site.name, `<p>${site.rule}</p>`, [['Dig', () => { game.paused = false; say('Dig anywhere. The first dig is safe.'); }]]);
   } else say('Dig anywhere. The first dig is safe.');
 }
-const START = 'Each number counts the picture blocks in the line behind it. <b class="flag">?</b> explains them.';
+const START = 'Each number counts the picture blocks in the line behind it. A <b class="flag">?</b> gives no clue.';
 
 function hud() {
   $('gemicon').style.display = site.rows ? 'none' : '';
@@ -642,7 +644,7 @@ async function boot() {
     const im = new Image(); im.src = src; await im.decode(); images[k] = im;
   })]);
   for (const s of SITES) icons[s.id] = cubeIcon(LOOKS[s.id], images, s.id === 'prisma');
-  icons.mark = rubyIcon();
+  icons.mark = rubyIcon(); icons.faces = faceIcons(LOOKS.onyx, images, FACES);
   view = new View($('stage'), images);
   site = SITES.find((s) => s.id === saved.site) || SITES[0]; level = LEVELS.find((l) => l.id === saved.level) || LEVELS[0];
   setSound(saved.sound, saved); setView(saved.view); watchView(); view.oncut = knob;

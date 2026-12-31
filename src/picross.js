@@ -5,12 +5,11 @@
 //   three or more.
 // - The picture stays. The rock is done when all else is gone.
 // - Tap a number to finish its line, or to mark all its blocks from a known end.
-// - Not every line has a number. tools/pictures.mjs chose them (clues.js), so that
+// - Not every line has a number. tools/pictures.mjs chose them (models.js), so that
 //   looking at one line at a time is always enough.
 import { Rock, GEM, ROCK } from './rules.js';
 import { PICTURES } from './pictures.js';
 import { DRAWINGS } from './drawings.js';
-import { CLUES } from './clues.js';
 
 const bits = (m) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
 const pieces = (m) => bits(m & ~(m << 1));
@@ -42,15 +41,17 @@ function fit(length, n, kind, gem, rock) {
 /** A model is stored as runs of blocks: 12.3R is twelve empty ones and three red ones. */
 export const unpack = (t) => [...t.matchAll(/(\d*)(\D)/g)].flatMap(([, n, c]) => Array(+n || 1).fill(c));
 
+/** Did a kept dig begin on a flat drawing? Foreman got models with v 2, the others with v 3. */
+export const isFlat = (rock, level) => !((rock.v || 0) >= (level === 'foreman' ? 2 : 3));
+
 export class Picross extends Rock {
-  /** clues: which lines show their number, if not as chosen. old: a dig that began when
-   *  Foreman still had drawings. */
+  /** clues: which lines show their number, if not as chosen. old: a dig that began on a flat drawing. */
   constructor(site, level, seed, clues, old) {
-    const all = old && level.id === 'foreman' ? DRAWINGS : PICTURES[level.id], which = seed % all.length, picture = all[which];
+    const all = (old ? DRAWINGS : PICTURES)[level.id], which = seed % all.length, picture = all[which];
     super(site, level, seed, picture.size || site.size[level.id]);
-    this.which = which; this.picture = picture; this.old = all === DRAWINGS;
+    this.which = which; this.picture = picture; this.old = !!old;
     if (picture.model) { this.paint = unpack(picture.model); this.paint.forEach((c, i) => { this.gem[i] = +(c !== '.'); }); } else this._draw(picture);
-    this._lines(clues === undefined ? picture.clues || CLUES[level.id][which] : clues);
+    this._lines(clues === undefined ? picture.clues : clues);
     this.dug = true;
   }
   /** Gives a drawing its depth. */
@@ -171,7 +172,7 @@ export class Picross extends Rock {
     return best;
   }
 
-  save() { return { seed: this.seed, ...(this.old ? {} : { v: 2 }), open: [...this.open].join(''), mark: [...this.mark].join(''), broken: this.broken }; }
+  save() { return { seed: this.seed, ...(this.old ? {} : { v: 3 }), open: [...this.open].join(''), mark: [...this.mark].join(''), broken: this.broken }; }
   load(s) {
     if (s.open.length !== this.n) return false;
     this.open = Uint8Array.from(s.open, Number); this.mark = Uint8Array.from(s.mark, Number); this.broken = s.broken;

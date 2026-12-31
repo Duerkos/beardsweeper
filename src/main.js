@@ -4,8 +4,7 @@ import { View } from './view.js';
 import { LOOKS, HUES, RUBY } from './look.js';
 import { PICTURES, PAINT } from './pictures.js';
 import { DRAWINGS } from './drawings.js';
-import { WORDS } from './hints.js';
-import { unpack } from './picross.js';
+import { unpack, isFlat } from './picross.js';
 import { cubeIcon, rubyIcon, faceIcons, RING, BOX, ASK } from './tiles.js';
 import { TALK, HERE, WORD } from './chatter.js';
 import { DWARVES } from './dwarf.js';
@@ -40,8 +39,8 @@ for (const k in DIALS) if (!(saved[k] >= 0 && saved[k] <= 1)) saved[k] = 1;
 if (!VIEWS[saved.view]) saved.view = 'portrait';
 // One dig is kept for every rock and level, and for every picture. Until 2026-12-30 it was one in all.
 if (saved.run) {
-  const { site: s, level: l, rock: k } = saved.run, all = k.v || l !== 'foreman' ? PICTURES[l] : DRAWINGS;
-  if (s === 'onyx') saved.at[l] = k.seed % all.length;
+  const { site: s, level: l, rock: k } = saved.run, all = isFlat(k, l) ? DRAWINGS : PICTURES;
+  if (s === 'onyx') saved.at[l] = k.seed % all[l].length;
   saved.runs[s + l + (s === 'onyx' ? ':' + saved.at[l] : '')] ||= saved.run;
 }
 delete saved.run;
@@ -93,8 +92,8 @@ function showPick() {
   view.menu = true; view.idleSpin = 0.22; view.dwarf.visible = view.perch.visible = true;
   choose(site); music('menu');
 }
-/** The rock of a dig that was kept. Those of Onyx without a v began on the old drawings. */
-const resume = (r) => rockOf(site, level, r.seed, undefined, !r.v);
+/** The rock of a dig that was kept. */
+const resume = (r) => rockOf(site, level, r.seed, undefined, isFlat(r, level.id));
 const kept = () => saved.runs[runKey()];
 const fresh = () => rockOf(site, level, site.rows ? current() : (Math.random() * 2 ** 32) >>> 0);
 
@@ -136,7 +135,7 @@ function book() {
   $('b-levels').innerHTML = $('levels').innerHTML;
   $('b-list').innerHTML = all.map((p, k) => {
     const has = done.includes(k), dug = saved.runs[key() + ':' + k];
-    return `<button data-k="${k}" class="${has ? 'has' : ''} ${dug ? 'dug' : ''} ${k === current() ? 'on' : ''}"><b>${k + 1}</b>${has ? `<img src="${thumb(p)}" alt="">` : ''}<span>${has ? p.name.replace(/^An? /, '') : WORDS[level.id][k]}</span></button>`;
+    return `<button data-k="${k}" class="${has ? 'has' : ''} ${dug ? 'dug' : ''} ${k === current() ? 'on' : ''}"><b>${k + 1}</b>${has ? `<img src="${thumb(p)}" alt="">` : ''}<span>${has ? p.name.replace(/^An? /, '') : p.word}</span></button>`;
   }).join('');
   const times = marks.map((m) => m[1]), stat = (n, t) => `<div><b>${n}</b><small>${t}</small></div>`;
   $('b-stats').innerHTML = stat(`${done.length}/${all.length}`, 'Found') + stat(Math.max(marks.filter((m) => m[0] === 3).length, best?.stars === 3 ? 1 : 0), '3 stars') + stat(best ? clock(best.time) : '-', 'Best') + stat(times.length ? clock(times.reduce((a, b) => a + b, 0) / times.length) : '-', 'Average');

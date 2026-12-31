@@ -10,12 +10,13 @@
 // its own sets where the mirror is: the sum of two places that face each other.
 // In a file with the line %centre a box is its middle x, lowest y, middle z, width, height
 // and length instead: R707395 is 3 wide around x 7. f and b are middle x, lowest y, width, height.
+// A line %soft takes the hard edges off every box of 5 blocks or more, but for the bottom ones.
 // A line $man pieces, with #1 #2 for colours, is a part that others use as man:RB.
 // A model that comes out a little too long or short is stretched to its length.
 export const LONG = { cadet: 5, miner: 10, foreman: 15 };
 const PIECE = /^([oxyzcvptuijk~/=fb]?)([A-Z.])([0-9a-f]{4}|[0-9a-f]{6})([mdq]?)$/;
 
-function draw(pieces, k, long, centre) {
+function draw(pieces, k, long, centre, soft) {
   const grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z; let mx = long - 1, mz = long - 1;
   const put = (c, x, y, z, over) => { const at = key(x, y, z); if (c === '.') grid.delete(at); else if (!over || grid.has(at)) grid.set(at, c); };
   const fill = (op, c, a) => {
@@ -34,7 +35,8 @@ function draw(pieces, k, long, centre) {
     for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
       const u = (x - mid[0]) / rad[0], v = (y - mid[1]) / rad[1], w = (z - mid[2]) / rad[2], up = (y - lo[1] + 0.5) / high, E = 1.02;
       const ring = (p, q, rp, rq) => p * p + q * q <= E && (rp <= 1 || rq <= 1 || (p * rp / (rp - 1)) ** 2 + (q * rq / (rq - 1)) ** 2 > 1);
-      const on = { '': true, '~': true, o: u * u + v * v + w * w <= E, x: v * v + w * w <= E, y: u * u + w * w <= E, z: u * u + v * v <= E,
+      const edge = (x === lo[0] || x === hi[0]) + (y === hi[1]) + (z === lo[2] || z === hi[2]), box = !(soft && edge > 1 && Math.min(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 3 && c !== '.');
+      const on = { '': box, '~': true, o: u * u + v * v + w * w <= E, x: v * v + w * w <= E, y: u * u + w * w <= E, z: u * u + v * v <= E,
         c: Math.hypot(u, w) <= Math.max(1.06 - up, 0.75 / Math.max(rad[0], rad[2])), v: Math.hypot(u, w) <= Math.max(up + 0.06, 0.75 / Math.max(rad[0], rad[2])), p: Math.max(Math.abs(u), Math.abs(w)) <= Math.max(1.02 - up, 0.6 / Math.min(rad[0], rad[2])),
         t: u * u + (up - 0.5 / high) ** 2 + w * w <= E, u: u * u + (1 - up - 0.5 / high) ** 2 + w * w <= E, i: ring(v, w, rad[1], rad[2]), j: ring(u, w, rad[0], rad[2]), k: ring(u, v, rad[0], rad[1]) }[op];
       if (on) put(c, x, y, z, op === '~');
@@ -70,13 +72,13 @@ function draw(pieces, k, long, centre) {
 
 /** Reads one file of models. */
 export function read(text, level) {
-  const centre = /^%centre/m.test(text), short = new Map([...text.matchAll(/^\$(\w+) (.*)/gm)].map(([, n, p]) => [n, p]));
+  const centre = /^%centre/m.test(text), soft = /^%soft/m.test(text), short = new Map([...text.matchAll(/^\$(\w+) (.*)/gm)].map(([, n, p]) => [n, p]));
   text = text.replace(/ (\w+):([A-Z]+)/g, (t, n, c) => ' ' + short.get(n).replace(/#(\d)/g, (q, i) => c[i - 1]));
   return text.replace(/^[%$].*/gm, '').split('\n').filter((t) => t.trim() && t[0] !== '#').map((t) => {
     const [name, hint, pieces] = t.split('|').map((q) => q.trim()), list = pieces.split(/\s+/), long = LONG[level];
     try {
       let best = null;
-      for (let d = 0; d < 40 && !best; d++) for (const k of d ? [1 + d / 50, 1 - d / 50] : [1]) { const m = draw(list, k, long, centre); if (Math.max(...m.size) === long) { best = m; break; } }
+      for (let d = 0; d < 40 && !best; d++) for (const k of d ? [1 + d / 50, 1 - d / 50] : [1]) { const m = draw(list, k, long, centre, soft); if (Math.max(...m.size) === long) { best = m; break; } }
       if (!best) throw new Error('is not ' + long + ' long');
       return { name, hint, ...best };
     } catch (e) { throw new Error(`${name}: ${e.message}`); }

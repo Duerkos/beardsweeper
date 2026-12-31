@@ -10,6 +10,7 @@
 // its own sets where the mirror is: the sum of two places that face each other.
 // In a file with the line %centre a box is its middle x, lowest y, middle z, width, height
 // and length instead: R707395 is 3 wide around x 7. f and b are middle x, lowest y, width, height.
+// A line $man pieces, with #1 #2 for colours, is a part that others use as man:RB.
 // A model that comes out a little too long or short is stretched to its length.
 export const LONG = { cadet: 5, miner: 10, foreman: 15 };
 const PIECE = /^([oxyzcvptuijk~/=fb]?)([A-Z.])([0-9a-f]{4}|[0-9a-f]{6})([mdq]?)$/;
@@ -69,8 +70,9 @@ function draw(pieces, k, long, centre) {
 
 /** Reads one file of models. */
 export function read(text, level) {
-  const centre = /^%centre/m.test(text);
-  return text.replace(/^%.*/m, '').split('\n').filter((t) => t.trim() && t[0] !== '#').map((t) => {
+  const centre = /^%centre/m.test(text), short = new Map([...text.matchAll(/^\$(\w+) (.*)/gm)].map(([, n, p]) => [n, p]));
+  text = text.replace(/ (\w+):([A-Z]+)/g, (t, n, c) => ' ' + short.get(n).replace(/#(\d)/g, (q, i) => c[i - 1]));
+  return text.replace(/^[%$].*/gm, '').split('\n').filter((t) => t.trim() && t[0] !== '#').map((t) => {
     const [name, hint, pieces] = t.split('|').map((q) => q.trim()), list = pieces.split(/\s+/), long = LONG[level];
     try {
       let best = null;

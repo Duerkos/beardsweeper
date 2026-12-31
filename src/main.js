@@ -10,7 +10,8 @@ import { cubeIcon, rubyIcon } from './tiles.js';
 import { TALK, HERE, WORD } from './chatter.js';
 import { DWARVES } from './dwarf.js';
 import { encode, decode, join } from './transfer.js';
-import { wake, setSound, play, crumble } from './audio.js';
+import { wake, setSound, play, crumble, music, playing as heard } from './audio.js';
+import { VIEWS, canTurn, canFill, setView, toggleFull, watchView } from './phone.js';
 import { IMAGES, SOUNDS, LICENSE } from 'assets';
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +25,7 @@ const SHARD = (on) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path 
 
 // --- What is kept between visits ---------------------------------------------
 const KEY = 'block-sweeper-4', OLD = 'block-sweeper-3';
-let saved = { best: {}, site: 'ferrox', level: 'cadet', sound: true, met: false, runs: {}, at: {}, marks: {} };
+let saved = { best: {}, site: 'ferrox', level: 'cadet', sound: true, volume: 1, music: 1, effects: 1, view: 'portrait', met: false, runs: {}, at: {}, marks: {} };
 try {
   const old = localStorage.getItem(KEY) ? null : JSON.parse(localStorage.getItem(OLD));
   saved = { ...saved, ...JSON.parse(localStorage.getItem(KEY)), ...old };
@@ -34,6 +35,9 @@ try {
   if (!saved.pictures) { saved.pictures = {}; for (const l of ['cadet', 'miner', 'foreman']) delete saved.best['onyx' + l]; if (saved.run?.site === 'onyx') saved.run = null; }
 } catch { /* a private window */ }
 saved.pictures ||= {};
+const DIALS = { volume: 'Volume', music: 'Music', effects: 'Effects' };
+for (const k in DIALS) if (!(saved[k] >= 0 && saved[k] <= 1)) saved[k] = 1;
+if (!VIEWS[saved.view]) saved.view = 'portrait';
 // One dig is kept for every rock and level, and for every picture. Until 2026-12-30 it was one in all.
 if (saved.run) {
   const { site: s, level: l, rock: k } = saved.run, all = k.v || l !== 'foreman' ? PICTURES[l] : DRAWINGS;
@@ -87,7 +91,7 @@ function showPick() {
   $('hud').hidden = $('tools').hidden = $('panel').hidden = $('bubble').hidden = $('slice').hidden = true;
   $('pick').hidden = false; $('book').hidden = true;
   view.menu = true; view.idleSpin = 0.22; view.dwarf.visible = view.perch.visible = true;
-  choose(site);
+  choose(site); music('menu');
 }
 /** The rock of a dig that was kept. Those of Onyx without a v began on the old drawings. */
 const resume = (r) => rockOf(site, level, r.seed, undefined, !r.v);
@@ -106,7 +110,6 @@ function choose(s) {
     const best = saved.best[key(q)];
     return `<div><button data-id="${q.id}"><img src="${icons[q.id]}" alt=""><span><b>${q.name}</b><small>${q.tag}</small></span><span class="end">${!q.rows && best ? stars(best.stars) : ''}<small>${saved.runs[runKey(q)] ? '<b>Digging</b>' : !q.rows && best ? clock(best.time) : ''}</small></span></button>${q.rows ? `<button id="all"><span>Puzzles<small>${found().length} of ${PICTURES[level.id].length}</small></span></button>` : ''}</div>`;
   }).join('');
-  $('sound').textContent = saved.sound ? 'Sound: on' : 'Sound: off';
   layout();
 }
 const icons = {};
@@ -162,10 +165,32 @@ function credits() {
 <p class="handle">${link('https://x.com/IronBeardCoffee', '@IronBeardCoffee')}</p>
 <p>${link(ITCH, 'ironbeardcoffee.itch.io')}</p></div>
 <h3>Our first game</h3><p>${link(ITCH + '/astro-beards', 'Astro Beards')}</p>
+<h3>Music</h3><p>Music by Clement Panchout<br>${link('https://www.clementpanchout.com', 'www.clementpanchout.com')}</p><p>${link('https://clement-panchout.itch.io/yet-another-free-music-pack', 'Free Music Pack')}, ${link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}, cut to loop and evened out in volume</p>
 <h3>Sound effects and font</h3><p>${link('https://kenney.nl', 'Kenney')}, ${link('https://creativecommons.org/publicdomain/zero/1.0/', 'CC0')}</p>
 <h3>3D engine</h3><p>${link('https://threejs.org', 'three.js')}, MIT License</p>
 <h3>three.js license</h3><p class="legal">${LICENSE.trim().split(/\n\s*\n/).join('<br><br>')}</p>`, [['Back']], true);
   $('t-body').scrollTop = 0;
+}
+
+/** The sound, and on phones which way up the game stands. These stay on this device: a backup has none of them. */
+function options(back) {
+  panel('Options', `${Object.entries(DIALS).map(([k, name]) => `<div class="dial"><label for="${k}">${name}</label><input id="${k}" type="range" min="0" max="100" step="5" value="${Math.round(saved[k] * 100)}"><output for="${k}"></output></div>`).join('')}
+<div class="sets"><button id="sound" class="set"></button>${canFill() ? '<button id="full" class="set"></button>' : ''}</div>
+${canTurn() ? `<div id="views" class="levels" role="group" aria-label="Which way up">${Object.entries(VIEWS).map(([v, name]) => `<button data-v="${v}">${name}</button>`).join('')}</div>` : ''}`, [['Back', back]]);
+  const set = () => { setSound(saved.sound, saved); save(); labels(); };
+  for (const k in DIALS) $(k).oninput = (e) => { saved[k] = e.target.value / 100; if (saved[k]) saved.sound = true; set(); };
+  $('volume').onchange = $('effects').onchange = () => play('chain'); // To hear how loud it is now.
+  $('sound').onclick = () => { saved.sound = !saved.sound; if (saved.sound && !saved.volume) $('volume').value = 100 * (saved.volume = 0.5); set(); play('chain'); };
+  if (canFill()) $('full').onclick = toggleFull;
+  if (canTurn()) $('views').onclick = (e) => { const b = e.target.closest('button'); if (b) { saved.view = b.dataset.v; save(); labels(); setView(saved.view, true); } };
+  labels();
+}
+function labels() {
+  if (!$('volume')) return;
+  for (const k in DIALS) { $(k).nextElementSibling.textContent = Math.round(saved[k] * 100) + '%'; $(k).style.setProperty('--v', saved[k] * 100 + '%'); }
+  $('sound').textContent = saved.sound ? 'Sound: on' : 'Sound: off';
+  if ($('full')) $('full').textContent = document.fullscreenElement ? 'Full screen: on' : 'Full screen: off';
+  for (const b of $('views')?.children || []) { b.classList.toggle('on', b.dataset.v === saved.view); b.setAttribute('aria-pressed', b.dataset.v === saved.view); }
 }
 
 /** The save as text: to the clipboard, and back from a text that was pasted. */
@@ -222,7 +247,7 @@ function menu() {
   if (!game || game.over) return;
   game.paused = true;
   const go = () => { game.paused = false; };
-  panel(site.name, HOW(), [['Keep digging', go], ...(site.rows ? [['Puzzles', book, true]] : []), [saved.sound ? 'Sound: on' : 'Sound: off', () => { saved.sound = !saved.sound; setSound(saved.sound); save(); menu(); }, true], ['Start again', () => start(true), true], ['Main menu', showPick, true]]);
+  panel(site.name, HOW(), [['Keep digging', go], ...(site.rows ? [['Puzzles', book, true]] : []), ['Options', () => options(menu), true], ['Start again', () => start(true), true], ['Main menu', showPick, true]]);
 }
 
 // --- One rock ------------------------------------------------------------------
@@ -230,7 +255,7 @@ function menu() {
 /** Digs this rock: goes on with a dig that was kept, unless another is asked for. */
 function start(again) {
   const run = !again && kept(), ready = !again && rock.site === site && rock.level === level && !rock.dug;
-  saved.site = site.id; saved.level = level.id;
+  saved.site = site.id; saved.level = level.id; music(site.id);
   $('pick').hidden = $('book').hidden = $('panel').hidden = $('bubble').hidden = true; $('hud').hidden = $('tools').hidden = false; $('slice').hidden = !!site.flat; // Nothing to look into on a rock with surface numbers.
   game = { time: 0, helped: 0, free: false, over: false, paused: false, busy: 0, tool: 'dig', talk: 18, bubble: 0, lesson: 0, shown: 0, meet: false, said: new Set() };
   rock = run ? resume(run.rock) : ready ? rock : fresh();
@@ -620,7 +645,7 @@ async function boot() {
   icons.mark = rubyIcon();
   view = new View($('stage'), images);
   site = SITES.find((s) => s.id === saved.site) || SITES[0]; level = LEVELS.find((l) => l.id === saved.level) || LEVELS[0];
-  setSound(saved.sound); view.oncut = knob;
+  setSound(saved.sound, saved); setView(saved.view); watchView(); view.oncut = knob;
   $('hint').querySelector('img').src = IMAGES.icon_hint;
   const s = $('stage');
   s.addEventListener('pointerdown', down); s.addEventListener('pointermove', move); s.addEventListener('pointerup', up); s.addEventListener('pointercancel', up);
@@ -655,7 +680,8 @@ async function boot() {
   $('b-levels').onclick = (e) => { const b = e.target.closest('button'); if (b) { level = LEVELS.find((l) => l.id === b.dataset.id); book(); } };
   $('b-list').onclick = (e) => { const b = e.target.closest('button'); if (b) { play('flag'); saved.at[level.id] = +b.dataset.k; start(false); } };
   $('b-back').onclick = showPick;
-  $('credits').onclick = credits; $('backup').onclick = backup; $('sound').onclick = () => { saved.sound = !saved.sound; setSound(saved.sound); choose(site); };
+  $('credits').onclick = credits; $('backup').onclick = backup; $('options').onclick = () => options();
+  addEventListener('fullscreenchange', labels);
   // A tap on the rock of the menu digs it too.
   let from = null; s.addEventListener('pointerdown', (e) => { from = $('pick').hidden ? null : [e.clientX, e.clientY]; });
   s.addEventListener('click', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < WOBBLE && view.pick(e.clientX, e.clientY).cell >= 0) start(false); from = null; });
@@ -672,6 +698,6 @@ async function boot() {
   $('go').hidden = $('foot').hidden = false; showPick();
   requestAnimationFrame(frame);
   // For the tests in tests/browser.mjs.
-  window.blocks = { aim, get rock() { return rock; }, get game() { return game; }, view, tap, mark, hint, react, choose: (id, l) => { if (l) level = LEVELS.find((x) => x.id === l); choose(SITES.find((q) => q.id === id)); }, start };
+  window.blocks = { aim, heard, get rock() { return rock; }, get game() { return game; }, view, tap, mark, hint, react, choose: (id, l) => { if (l) level = LEVELS.find((x) => x.id === l); choose(SITES.find((q) => q.id === id)); }, start };
 }
 boot();

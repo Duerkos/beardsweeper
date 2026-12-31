@@ -444,6 +444,14 @@ export class View {
     return v.multiplyScalar(this.camera.position.z * near / -v.z).add(this.camera.position);
   }
 
+  /** Which of the three digs. The new one stands where the other did. */
+  crew(who) {
+    const old = this.dwarf;
+    if (old.who === who) return;
+    const d = this.dwarf = new Dwarf(who); d.visible = old.visible; d.position.copy(old.position); d.scale.copy(old.scale); d.rotation.copy(old.rotation);
+    old.removeFromParent(); this.scene.add(d);
+  }
+
   // --- The dwarf ------------------------------------------------------------------------------------
 
   /** He flies to the block, hits it, and goes back to his ledge. */
@@ -460,6 +468,7 @@ export class View {
       const to = j.at.clone().sub(goal); face = Math.atan2(to.x, to.z);
       if (j.t > 0.5) this.job = null;
     }
+    if (!Number.isFinite(this.dwarfAt.lengthSq())) this.dwarfAt.copy(goal); // Never lost for good.
     const far = this.dwarfAt.distanceTo(goal);
     this.dwarfAt.lerp(goal, 1 - Math.exp(-dt * (this.job ? 22 : 7)));
     d.position.copy(this.dwarfAt); d.scale.setScalar(this.job ? 1.05 : THREE.MathUtils.lerp(s, 1.05, Math.min(1, far / 4)));
@@ -474,7 +483,7 @@ export class View {
 
   /** free: the part of the window that no panel covers. */
   layout(free) {
-    this.free = free;
+    this.free = { ...free, w: Math.max(40, free.w), h: Math.max(40, free.h) }; // With no room at all, nothing has a place.
     const w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.stars.material.uniforms.dpr.value = dpr;
     this.camera.aspect = w / h; this._aim();

@@ -141,7 +141,7 @@ if (process.argv[3] === 'only') { await browser.close(); assert.deepEqual(errors
     assert.equal(await p.textContent('#views .on'), 'Portrait'); assert.equal(await p.evaluate(() => !!document.fullscreenElement), false, 'no full screen unasked');
     await p.evaluate(() => { window.framed = true; window.way = 'landscape'; screen.orientation.dispatchEvent(new Event('change')); }); await p.waitForTimeout(50); assert.equal(await way(), 'portrait', 'takes the lock over');
     await p.tap('[data-v=auto]'); assert.equal(await way(), 'free'); await p.evaluate(() => { window.framed = false; window.way = 'none'; });
-    await p.tap('[data-v=landscape]'); await p.waitForFunction(() => window.way === 'landscape' && document.fullscreenElement); assert.equal(await p.textContent('#full'), 'Full screen: on');
+    await p.tap('[data-v=landscape]'); await p.waitForFunction(() => window.way === 'landscape' && document.fullscreenElement); await p.waitForFunction(() => document.getElementById('full').textContent === 'Full screen: on');
     await p.reload(); await p.waitForFunction(() => window.blocks); await p.tap('#options'); assert.equal(await p.textContent('#views .on'), 'Landscape', 'the choice is kept'); await c.close();
   }
   console.log('ok options');

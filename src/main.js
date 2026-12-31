@@ -117,26 +117,32 @@ const dwarf = () => DWARVES[rock.seed % DWARVES.length];
 
 // --- The nonograms of Onyx: a page with all their numbers ------------------------------
 
-/** A small picture of a found one, seen from the front. */
-function thumb({ art, model, size }) {
-  const [w, h, d] = size || [art[0].length, art.length, 1], cells = model && unpack(model), c = document.createElement('canvas'), g = c.getContext('2d');
-  c.width = w; c.height = h;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let q = '.';
-    if (cells) for (let z = d - 1; z >= 0 && q === '.'; z--) q = cells[x + w * (z + d * (h - 1 - y))]; else q = art[y][x];
-    if (q !== '.') { g.fillStyle = PAINT[q]; g.fillRect(x, y, 1, 1); }
+/** A small picture of a found one, seen from the front. Kept, and drawn when it comes into sight. */
+const thumbs = new Map();
+function thumb(p) {
+  if (!thumbs.has(p)) {
+    const [w, h, d] = p.size, cells = unpack(p.model), c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = w; c.height = h;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let q = '.';
+      for (let z = d - 1; z >= 0 && q === '.'; z--) q = cells[x + w * (z + d * (h - 1 - y))];
+      if (q !== '.') { g.fillStyle = PAINT[q]; g.fillRect(x, y, 1, 1); }
+    }
+    thumbs.set(p, c.toDataURL());
   }
-  return c.toDataURL();
+  return thumbs.get(p);
 }
+const sight = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { e.target.src = thumb(PICTURES[level.id][e.target.closest('button').dataset.k]); sight.unobserve(e.target); } }, { rootMargin: '200px' });
 function book() {
   if (game) showPick();
   site = SITES.find((s) => s.rows); choose(site);
-  const all = PICTURES[level.id], done = found(), marks = Object.values(saved.marks[level.id] || {}), best = saved.best[key()];
+  const all = PICTURES[level.id], done = found(), has = new Set(done), at = current(), marks = Object.values(saved.marks[level.id] || {}), best = saved.best[key()];
   $('b-levels').innerHTML = $('levels').innerHTML;
   $('b-list').innerHTML = all.map((p, k) => {
-    const has = done.includes(k), dug = saved.runs[key() + ':' + k];
-    return `<button data-k="${k}" class="${has ? 'has' : ''} ${dug ? 'dug' : ''} ${k === current() ? 'on' : ''}"><b>${k + 1}</b>${has ? `<img src="${thumb(p)}" alt="">` : ''}<span>${has ? p.name.replace(/^An? /, '') : p.word}</span></button>`;
+    const dug = saved.runs[key() + ':' + k], got = has.has(k);
+    return `<button data-k="${k}" class="${got ? 'has' : ''} ${dug ? 'dug' : ''} ${k === at ? 'on' : ''}"><b>${k + 1}</b>${got ? '<img alt="">' : ''}<span>${got ? p.name.replace(/^An? /, '') : p.word}</span></button>`;
   }).join('');
+  sight.disconnect(); for (const i of $('b-list').querySelectorAll('img')) sight.observe(i);
   const times = marks.map((m) => m[1]), stat = (n, t) => `<div><b>${n}</b><small>${t}</small></div>`;
   $('b-stats').innerHTML = stat(`${done.length}/${all.length}`, 'Found') + stat(Math.max(marks.filter((m) => m[0] === 3).length, best?.stars === 3 ? 1 : 0), '3 stars') + stat(best ? clock(best.time) : '-', 'Best') + stat(times.length ? clock(times.reduce((a, b) => a + b, 0) / times.length) : '-', 'Average');
   $('pick').hidden = true; $('book').hidden = false;

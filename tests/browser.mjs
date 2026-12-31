@@ -184,8 +184,8 @@ if (process.argv[3] === 'only') { await browser.close(); assert.deepEqual(errors
   assert.equal(seen.size, 3); console.log('ok three dwarves');
 
   // The page of nonograms: a word until it is found, any number can be dug, each with its own dig.
-  await q.tap('#all'); await q.waitForTimeout(150); assert.equal(await q.locator('#b-list button').count(), 12); assert.equal(await q.locator('#b-list .has').count(), 2); assert.equal(await q.locator('#b-list .has img').count(), 2); assert.match(await q.textContent('#b-stats'), /2\/12/);
-  for (const [l, all] of [['miner', 20], ['foreman', 200]]) { await q.tap(`#b-levels [data-id=${l}]`); assert.equal(await q.locator('#b-list button').count(), all); }
+  await q.tap('#all'); await q.waitForTimeout(150); assert.equal(await q.locator('#b-list button').count(), 200); assert.equal(await q.locator('#b-list .has').count(), 2); assert.equal(await q.locator('#b-list .has img').count(), 2); assert.match(await q.textContent('#b-stats'), /2\/200/);
+  for (const [l, all] of [['miner', 300], ['foreman', 1000]]) { await q.tap(`#b-levels [data-id=${l}]`); assert.equal(await q.locator('#b-list button').count(), all); }
   await v.shot('puzzles'); await q.tap('#b-levels [data-id=cadet]');
   const cell = (k) => q.locator('#b-list button').nth(k), word = await cell(6).locator('span').textContent();
   const digOne = () => q.evaluate(() => { const i = blocks.rock.gem.indexOf(0); blocks.tap({ cell: i, num: -1, hole: -1, face: 4 }); });
@@ -195,7 +195,7 @@ if (process.argv[3] === 'only') { await browser.close(); assert.deepEqual(errors
   await q.evaluate(() => { const r = blocks.rock; r.open.forEach((_, i) => { if (!r.gem[i]) r.open[i] = 1; }); r.open[r.gem.indexOf(0)] = 0; blocks.view.show(r); }); await digOne();
   await q.waitForFunction(() => !document.getElementById('panel').hidden, null, { timeout: 12000 }); await q.locator('#t-buttons button', { hasText: 'Puzzles' }).tap(); await q.waitForTimeout(100);
   assert.equal(await cell(6).evaluate((b) => b.classList.contains('has')), true); assert.notEqual(await cell(6).locator('span').textContent(), word, 'its name in the place of the word'); assert.ok(await cell(7).evaluate((b) => b.classList.contains('on')), 'the next one is chosen');
-  assert.match(await q.textContent('#b-stats'), /3\/12Found13 stars/); await v.shot('puzzles-found'); await q.tap('#b-back'); assert.ok(await q.locator('#pick').isVisible()); await q.close(); console.log('ok nonogram page');
+  assert.match(await q.textContent('#b-stats'), /3\/200Found13 stars/); await v.shot('puzzles-found'); await q.tap('#b-back'); assert.ok(await q.locator('#pick').isVisible()); await q.close(); console.log('ok nonogram page');
 }
 
 // Losing: hit three gems, then dig on. A mark guards a block.
@@ -254,10 +254,11 @@ console.log('ok big pictures');
     await v.page.reload(); await v.page.waitForFunction(() => window.blocks); const info = await v.page.textContent('#all'); await v.page.tap('#go'); return [info, await v.page.evaluate(() => blocks.rock.which)];
   };
   const [info, which] = await visit({ foreman: [3, 0, 5, 1, 4, 2], cadet: [0] }, 'foreman');
-  assert.match(info, /6 of 200/); assert.equal(which, 6, 'the seventh is next');
+  assert.match(info, /6 of 1000/); assert.equal(which, 6, 'the seventh is next');
   await v.page.evaluate(() => blocks.start(true)); assert.equal(await v.page.evaluate(() => blocks.rock.which), 6, 'starting again keeps the picture');
   assert.equal((await visit({ miner: [...Array(10).keys()] }, 'miner'))[1], 10); assert.equal((await visit({ cadet: [0, 2] }, 'cadet'))[1], 1);
-  assert.ok((await visit({ cadet: [...Array(12).keys()] }, 'cadet'))[1] < 12, 'all found: any of them');
+  assert.equal((await visit({ cadet: [...Array(12).keys()] }, 'cadet'))[1], 12, 'who had found them all goes on with the new ones');
+  assert.ok((await visit({ cadet: [...Array(200).keys()] }, 'cadet'))[1] < 200, 'all found: any of them');
   await v.page.close(); console.log('ok pictures in order');
 }
 
@@ -286,6 +287,14 @@ console.log('ok big pictures');
   await o.page.evaluate(() => { const r = blocks.rock; r.open.forEach((_, i) => { if (!r.gem[i]) r.open[i] = 1; }); r.open[r.gem.indexOf(0)] = 0; blocks.view.show(r); blocks.tap({ cell: r.gem.indexOf(0), num: -1, hole: -1, face: 4 }); });
   await o.page.waitForFunction(() => !document.getElementById('panel').hidden, null, { timeout: 12000 }); await o.page.locator('#t-buttons button').first().tap(); await o.page.waitForTimeout(400);
   assert.deepEqual(await o.page.evaluate(() => [blocks.rock.which, blocks.rock.old]), [42, false], 'the next one is a model');
+  // So do digs on the flat drawings of the other levels, which were kept with v 2.
+  for (const [level, seed, n] of [['cadet', 4, 75], ['miner', 7, 400]]) {
+    const rock = { seed, v: 2, open: '1' + '0'.repeat(n - 1), mark: '0'.repeat(n), broken: 0 };
+    await o.page.close(); Object.assign(o, await open(390, 780));
+    await o.page.evaluate(([level, seed, rock]) => localStorage.setItem('block-sweeper-4', JSON.stringify({ best: {}, site: 'onyx', level, sound: false, met: true, rules: true, runs: { ['onyx' + level + ':' + seed]: { site: 'onyx', level, rock, time: 60, helped: 0, free: false } }, at: { [level]: seed }, marks: {}, seen: { onyx: 1 }, pictures: {} })), [level, seed, rock]);
+    await o.page.reload(); await o.page.waitForFunction(() => window.blocks); assert.match(await o.page.textContent('#go'), /^Keep digging/); await o.page.tap('#go');
+    assert.deepEqual(await o.page.evaluate(() => { const r = blocks.rock; return [r.n, r.which, r.open[0], r.old]; }), [n, seed, 1, true]);
+  }
   // A finished model, in its colours.
   for (const k of [41, 108]) { await o.page.evaluate((k) => { localStorage.clear(); const r = blocks.rock.constructor, s = blocks.rock; const m = new r(s.site, s.level, k); m.gem.forEach((g, i) => { if (!g) m.open[i] = 1; }); blocks.view.show(m); blocks.view.face(); }, k); await o.page.waitForTimeout(1200); await o.shot('model-' + k); }
   await o.page.close(); console.log('ok a number marks from a known end, and an old dig goes on');

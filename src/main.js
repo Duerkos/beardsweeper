@@ -7,7 +7,8 @@ import { DRAWINGS } from './drawings.js';
 import { WORDS } from './hints.js';
 import { unpack } from './picross.js';
 import { cubeIcon, rubyIcon } from './tiles.js';
-import { TALK, ICE } from './chatter.js';
+import { TALK, HERE, WORD } from './chatter.js';
+import { DWARVES } from './dwarf.js';
 import { encode, decode, join } from './transfer.js';
 import { wake, setSound, play, crumble } from './audio.js';
 import { IMAGES, SOUNDS, LICENSE } from 'assets';
@@ -66,7 +67,8 @@ let view, site, level, rock, game = null;
 function layout() {
   const w = innerWidth, h = innerHeight, wide = w > h;
   let free;
-  if (!$('pick').hidden) {
+  if (!$('book').hidden) free = { x: 0, y: 0, w, h }; // The page of nonograms covers the rock.
+  else if (!$('pick').hidden) {
     const g = $('gap').getBoundingClientRect();
     free = wide ? { x: 380, y: 0, w: w - 380, h } : { x: 0, y: g.top, w, h: g.height };
   } else {
@@ -97,7 +99,7 @@ function choose(s) {
   site = s; saved.site = s.id; saved.level = level.id; save();
   rock = kept() ? resume(kept().rock) : fresh();
   if (kept() && !rock.load(kept().rock)) delete saved.runs[runKey()];
-  view.show(rock); view.pitch = 0.5;
+  view.show(rock); view.crew(dwarf()); view.pitch = 0.5;
   $('go').innerHTML = `${kept() ? 'Keep digging' : 'Dig'}<small>${s.name}${s.rows ? ' ' + (current() + 1) : ''}</small>`;
   $('levels').innerHTML = LEVELS.map((l) => `<button data-id="${l.id}" class="${l === level ? 'on' : ''}" aria-pressed="${l === level}">${l.name}</button>`).join('');
   $('rocks').innerHTML = SITES.map((q) => {
@@ -108,6 +110,8 @@ function choose(s) {
   layout();
 }
 const icons = {};
+/** The dwarf of a dig comes from its seed, so a kept dig keeps its dwarf. */
+const dwarf = () => DWARVES[rock.seed % DWARVES.length];
 
 // --- The nonograms of Onyx: a page with all their numbers ------------------------------
 
@@ -228,11 +232,11 @@ function start(again) {
   const run = !again && kept(), ready = !again && rock.site === site && rock.level === level && !rock.dug;
   saved.site = site.id; saved.level = level.id;
   $('pick').hidden = $('book').hidden = $('panel').hidden = $('bubble').hidden = true; $('hud').hidden = $('tools').hidden = false; $('slice').hidden = !!site.flat; // Nothing to look into on a rock with surface numbers.
-  game = { time: 0, helped: 0, free: false, over: false, paused: false, busy: 0, tool: 'dig', talk: 18, bubble: 0, lesson: 0, shown: 0, meet: false };
+  game = { time: 0, helped: 0, free: false, over: false, paused: false, busy: 0, tool: 'dig', talk: 18, bubble: 0, lesson: 0, shown: 0, meet: false, said: new Set() };
   rock = run ? resume(run.rock) : ready ? rock : fresh();
   if (run && rock.load(run.rock)) Object.assign(game, { time: run.time, helped: run.helped, free: run.free }); else delete saved.runs[runKey()];
   game.shown = rock.saved;
-  view.show(rock); view.yaw = site.rows ? -0.42 : -0.62; view.pitch = site.rows ? 0.36 : 0.5; view.idleSpin = 0; view.spin.set(0, 0); view.target = null;
+  view.show(rock); view.crew(dwarf()); view.yaw = site.rows ? -0.42 : -0.62; view.pitch = site.rows ? 0.36 : 0.5; view.idleSpin = 0; view.spin.set(0, 0); view.target = null;
   view.menu = false; view.dwarf.visible = view.perch.visible = true; view.dwarf.cheer = 0;
   $('name').textContent = site.name + (site.rows ? ' ' + (rock.which + 1) : ''); $('gemicon').style.color = RUBY; $('colors').hidden = !rock.color; $('help').hidden = !site.rows;
   setTool('dig'); layout(); hud();
@@ -270,6 +274,15 @@ function setTool(t) {
 }
 function say(html) { $('say').innerHTML = `<span>${html}</span>`; }
 function bubble(text) { game.last = text; game.talk = 24 + Math.random() * 20; game.bubble = 3.2; $('bubble').textContent = text; }
+/** A line of his own, one of everyone, or one about this rock. None comes back in the same dig. */
+function smallTalk() {
+  const who = view.dwarf.who, all = [...TALK[who], ...TALK.everyone, HERE[site.id][who]], left = all.filter((t) => !game.said.has(t));
+  if (!left.length) game.said.clear();
+  const text = !game.said.has(HERE[site.id][who]) && Math.random() < 0.2 ? HERE[site.id][who] : pickOne(left.length ? left : all);
+  game.said.add(text); bubble(text);
+}
+/** The dwarf has a word about what happened, now and then. */
+function react(what, chance = 1) { if (Math.random() < chance) bubble(pickOne(WORD[what][view.dwarf.who].filter((t) => t !== game.last))); }
 
 const playing = () => game && !game.paused && !game.over;
 
@@ -365,7 +378,9 @@ function act(ev, first) {
     play('gas', 1.5, 0, 0.6); play('flag', 0.5); navigator.vibrate?.(80);
     $('flash').animate([{ background: '#fff', opacity: 0.4 }, { background: '#fff', opacity: 0 }], 450);
     say(site.rows ? 'That block is part of the picture. It cracked, and is marked now.' : 'That was a gem, and it broke. Dig the rock around it first.');
-  } else if (site.id === 'glacia' && !g.ice && Math.random() < 0.2) { g.ice = 1; bubble(pickOne(ICE)); }
+    react(site.rows ? 'cracked' : 'broke');
+  } else if (ev.some((e) => e.type === 'loose') && !rock.done) react('gem', 0.3);
+  else if (site.id === 'glacia' && !g.ice && Math.random() < 0.2) { g.ice = 1; react('ice'); }
   if (ev.some((e) => e.type === 'peel') && !rock.done) say('The shell is off. On to the next cube!');
   if (site.rows) { if (view.focus >= 0 && (rock.done || !view.axisLeft())) view.setFocus(-1); }
   else if (view.focus >= 0) { if (rock.number(view.focus) && !rock.done) { if (!hit) tell(); } else view.setFocus(-1); }
@@ -416,7 +431,7 @@ function hint(free) {
   const h = rock.hint();
   clearHint();
   if (!h) return say('No sure move here.');
-  if (!free) { game.helped++; keep(); }
+  if (!free) { game.helped++; keep(); react('hint', 0.35); }
   game.meet = false;
   const one = h.cells.length === 1, c = h.clues[0], n = c ? c.n : 0, it = one ? 'it' : 'them';
   const form = n === 1 ? `This 1` : `This ${n} is ${['', 'in one piece', 'in two pieces', 'in three or more pieces'][h.pieces]}`;
@@ -463,7 +478,7 @@ async function picture(g) {
   // Next: the first one after it that is not found yet, or just the next one.
   const all = PICTURES[level.id].length, after = [...Array(all).keys()].map((k) => (rock.which + 1 + k) % all);
   saved.at[level.id] = after.find((k) => !found().includes(k)) ?? after[0]; save();
-  play('win'); play('chain', 1.2); view.dwarf.cheer = 1; view.zoom = 1; view.pan.set(0, 0); view.face(); view.idleSpin = 0.25; say(`<b class="flag">${name}!</b>`);
+  play('win'); play('chain', 1.2); view.dwarf.cheer = 1; view.zoom = 1; view.pan.set(0, 0); view.face(); view.idleSpin = 0.25; say(`<b class="flag">${name}!</b>`); react('found');
   await wait(4);
   if (game !== g) return;
   const { count, rows } = score(g), harder = LEVELS[LEVELS.indexOf(level) + 1];
@@ -581,7 +596,7 @@ function frame(now) {
   if (playing() && !document.hidden) {
     if (rock.dug) game.time += dt;
     const c = clock(game.time); if ($('clock').textContent !== c) $('clock').textContent = c;
-    if ((game.talk -= dt) < 0) bubble(pickOne(TALK.filter((t) => t !== game.last)));
+    if ((game.talk -= dt) < 0) smallTalk();
   }
   view.frame(dt);
   const b = $('bubble');
@@ -657,6 +672,6 @@ async function boot() {
   $('go').hidden = $('foot').hidden = false; showPick();
   requestAnimationFrame(frame);
   // For the tests in tests/browser.mjs.
-  window.blocks = { aim, get rock() { return rock; }, get game() { return game; }, view, tap, mark, hint, choose: (id, l) => { if (l) level = LEVELS.find((x) => x.id === l); choose(SITES.find((q) => q.id === id)); }, start };
+  window.blocks = { aim, get rock() { return rock; }, get game() { return game; }, view, tap, mark, hint, react, choose: (id, l) => { if (l) level = LEVELS.find((x) => x.id === l); choose(SITES.find((q) => q.id === id)); }, start };
 }
 boot();

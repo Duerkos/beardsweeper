@@ -6,7 +6,7 @@
   "description": "Dig gems out of a cube of blocks, with minesweeper numbers",
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test tests/rules.test.mjs tests/transfer.test.mjs",
+    "test": "node --test tests/rules.test.mjs tests/transfer.test.mjs tests/chatter.test.mjs",
     "play-test": "node tests/browser.mjs"
   },
   "devDependencies": {

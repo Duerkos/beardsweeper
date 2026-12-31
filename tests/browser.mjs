@@ -126,6 +126,14 @@ if (process.argv[3] === 'only') { await browser.close(); assert.deepEqual(errors
   for (const id of ['ferrox', 'riverdale']) { await o.tap(`[data-id=${id}]`); await o.waitForTimeout(200); assert.equal(await o.evaluate(() => blocks.rock.open.reduce((x, y) => x + y, 0)), n[id], 'the dig came along'); await o.tap('#menu'); await o.locator('#t-buttons button').last().tap(); await o.waitForTimeout(100); }
   await o.close(); console.log('ok export and import');
 
+  // The dwarf: each of the three digs, and none is lost when the window changes behind the page of nonograms.
+  await q.tap('#all'); await q.setViewportSize({ width: 390, height: 720 }); await q.waitForTimeout(200); await q.setViewportSize({ width: 390, height: 780 }); await q.tap('#b-back'); await q.tap('[data-id=ferrox]'); await q.waitForTimeout(900);
+  const spot = await q.evaluate(() => { const v = blocks.view; return [v.dwarf.visible && v.dwarf.parent === v.scene, v.dwarfTop()]; });
+  assert.ok(spot[0] && spot[1].x > 0 && spot[1].x < 200 && spot[1].y > 400 && spot[1].y < 780, 'the dwarf is on his ledge: ' + JSON.stringify(spot));
+  await back(); const seen = new Set();
+  for (let k = 0; k < 3; k++) { await q.tap('#all'); await q.locator('#b-list button').nth(k).tap(); await q.waitForTimeout(150); seen.add(await q.evaluate(() => { blocks.react('found'); return blocks.view.dwarf.who; })); await q.waitForTimeout(500); await v.shot('dwarf-' + k); await back(); }
+  assert.equal(seen.size, 3); console.log('ok three dwarves');
+
   // The page of nonograms: a word until it is found, any number can be dug, each with its own dig.
   await q.tap('#all'); await q.waitForTimeout(150); assert.equal(await q.locator('#b-list button').count(), 12); assert.equal(await q.locator('#b-list .has').count(), 2); assert.equal(await q.locator('#b-list .has img').count(), 2); assert.match(await q.textContent('#b-stats'), /2\/12/);
   for (const [l, all] of [['miner', 20], ['foreman', 200]]) { await q.tap(`#b-levels [data-id=${l}]`); assert.equal(await q.locator('#b-list button').count(), all); }

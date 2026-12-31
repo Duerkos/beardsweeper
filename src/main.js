@@ -259,7 +259,7 @@ function start(again) {
   const run = !again && kept(), ready = !again && rock.site === site && rock.level === level && !rock.dug;
   saved.site = site.id; saved.level = level.id; music(site.id);
   $('pick').hidden = $('book').hidden = $('panel').hidden = $('bubble').hidden = true; $('hud').hidden = $('tools').hidden = false; $('slice').hidden = !!site.flat; // Nothing to look into on a rock with surface numbers.
-  game = { time: 0, helped: 0, free: false, over: false, paused: false, busy: 0, tool: 'dig', talk: 18, bubble: 0, lesson: 0, shown: 0, meet: false, said: new Set() };
+  game = { time: 0, helped: 0, free: false, over: false, paused: false, busy: 0, tool: 'dig', talk: 36, bubble: 0, lesson: 0, shown: 0, meet: false, said: new Set() };
   rock = run ? resume(run.rock) : ready ? rock : fresh();
   if (run && rock.load(run.rock)) Object.assign(game, { time: run.time, helped: run.helped, free: run.free }); else delete saved.runs[runKey()];
   game.shown = rock.saved;
@@ -300,7 +300,7 @@ function setTool(t) {
   $('mode').classList.toggle('on', t === 'mark');
 }
 function say(html) { $('say').innerHTML = `<span>${html}</span>`; }
-function bubble(text) { game.last = text; game.talk = 24 + Math.random() * 20; game.bubble = 3.2; $('bubble').textContent = text; }
+function bubble(text) { game.last = text; game.talk = 48 + Math.random() * 40; game.bubble = 3.2; $('bubble').textContent = text; }
 /** A line of his own, one of everyone, or one about this rock. None comes back in the same dig. */
 function smallTalk() {
   const who = view.dwarf.who, all = [...TALK[who], ...TALK.everyone, HERE[site.id][who]], left = all.filter((t) => !game.said.has(t));
@@ -309,7 +309,7 @@ function smallTalk() {
   game.said.add(text); bubble(text);
 }
 /** The dwarf has a word about what happened, now and then. */
-function react(what, chance = 1) { if (Math.random() < chance) bubble(pickOne(WORD[what][view.dwarf.who].filter((t) => t !== game.last))); }
+function react(what, chance = 0.5) { if (Math.random() < chance) bubble(pickOne(WORD[what][view.dwarf.who].filter((t) => t !== game.last))); }
 
 const playing = () => game && !game.paused && !game.over;
 
@@ -406,8 +406,8 @@ function act(ev, first) {
     $('flash').animate([{ background: '#fff', opacity: 0.4 }, { background: '#fff', opacity: 0 }], 450);
     say(site.rows ? 'That block is part of the picture. It cracked, and is marked now.' : 'That was a gem, and it broke. Dig the rock around it first.');
     react(site.rows ? 'cracked' : 'broke');
-  } else if (ev.some((e) => e.type === 'loose') && !rock.done) react('gem', 0.3);
-  else if (site.id === 'glacia' && !g.ice && Math.random() < 0.2) { g.ice = 1; react('ice'); }
+  } else if (ev.some((e) => e.type === 'loose') && !rock.done) react('gem', 0.15);
+  else if (site.id === 'glacia' && !g.ice && Math.random() < 0.1) { g.ice = 1; react('ice'); }
   if (ev.some((e) => e.type === 'peel') && !rock.done) say('The shell is off. On to the next cube!');
   if (site.rows) { if (view.focus >= 0 && (rock.done || !view.axisLeft())) view.setFocus(-1); }
   else if (view.focus >= 0) { if (rock.number(view.focus) && !rock.done) { if (!hit) tell(); } else view.setFocus(-1); }
@@ -458,7 +458,7 @@ function hint(free) {
   const h = rock.hint();
   clearHint();
   if (!h) return say('No sure move here.');
-  if (!free) { game.helped++; keep(); react('hint', 0.35); }
+  if (!free) { game.helped++; keep(); react('hint', 0.18); }
   game.meet = false;
   const one = h.cells.length === 1, c = h.clues[0], n = c ? c.n : 0, it = one ? 'it' : 'them';
   const form = n === 1 ? `This 1` : `This ${n} is ${['', 'in one piece', 'in two pieces', 'in three or more pieces'][h.pieces]}`;

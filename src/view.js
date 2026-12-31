@@ -2,7 +2,7 @@
 // dwarf, the gems and the chips. It holds no rules.
 import * as THREE from 'three';
 import { LOOKS, RUBY } from './look.js';
-import { TILE, tileUV, digitUV, digitTexture, blockTexture, FRAME, RING, BOX } from './tiles.js';
+import { TILE, tileUV, digitUV, digitTexture, blockTexture, FRAME, RING, BOX, ASK } from './tiles.js';
 import { PAINT } from './pictures.js';
 import { Dwarf } from './dwarf.js';
 
@@ -313,13 +313,14 @@ export class View {
     };
     const marked = (i, axis) => r.zone(i, axis).reduce((s, j) => s + r.mark[j], 0);
     const pointed = (i, axis) => this.framed.has(i + ':' + axis) || i === this.focus || (this.peek && this.peek.at === i && this.peek.axis === axis);
-    if (r.site.rows && !r.done) for (const l of r.lines) { // A number at both ends of a line, until it is settled.
-      const here = l.shown ? l.cells.filter((i) => !r.open[i]) : [];
+    if (r.site.rows && !r.done) for (const l of r.lines) { // A number at both ends of a line, or a ? if it has none, until it is settled.
+      const here = l.cells.filter((i) => !r.open[i]);
       if (!here.length || here.every((i) => r.mark[i])) continue;
-      const a = here.reduce((k, i) => k + r.mark[i], 0) === l.n && l.n ? 0.45 : 1;
+      const a = !l.shown ? 0.6 : here.reduce((k, i) => k + r.mark[i], 0) === l.n && l.n ? 0.45 : 1;
       for (const [i, d] of [[here[0], l.axis * 2 + 1], [here.at(-1), l.axis * 2]]) {
         if (!this.drawn(i)) continue;
-        const c = this.local(i); onFace(c, d, l.n, l.kind > 1 ? 0.32 : 0.42, 0.01, a);
+        const c = this.local(i); if (!l.shown) { onFace(c, d, ASK, 0.36, 0.01, a); continue; }
+        onFace(c, d, l.n, l.kind > 1 ? 0.32 : 0.42, 0.01, a);
         if (l.kind > 1) onFace(c, d, l.kind === 2 ? RING : BOX, 0.48, 0.012, a);
       }
     }

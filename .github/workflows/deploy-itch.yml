@@ -1,6 +1,6 @@
 name: Deploy to itch.io
 
-# Sends the built index.html to https://ironbeardcoffee.itch.io/beardsweeper
+# Sends the built index.html and the music to https://ironbeardcoffee.itch.io/beardsweeper
 # on every push to main (a merged PR), and by hand from the Actions tab.
 # It needs the secret BUTLER_API_KEY; without it nothing is sent.
 on:
@@ -30,7 +30,7 @@ jobs:
           if [ -z "${BUTLER_API_KEY}" ]; then
             echo "::warning::The secret BUTLER_API_KEY is not set, so nothing was sent to itch.io"; exit 0
           fi
-          mkdir web && cp index.html web/
+          mkdir web && cp -r index.html music web/
           curl -fsSL -o /tmp/butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q /tmp/butler.zip -d ~/butler
           chmod +x ~/butler/butler

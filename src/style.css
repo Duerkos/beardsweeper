@@ -85,14 +85,15 @@ h2 { font-weight: normal; font-size: 24px; line-height: 1.1; }
 #t-body { font-size: 16px; } #t-body p { margin: 0 0 9px; }
 #t-body .score { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 8px 0; }
 #t-body .score.no { color: #7d89a6; } #t-body .stars { display: flex; justify-content: center; margin-bottom: 10px; } #t-body .stars svg { width: 44px; height: 44px; }
-.volume { display: flex; justify-content: space-between; } .volume output { color: var(--gold); }
-#volume { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; margin: 0 0 6px; background: none; cursor: pointer; touch-action: none; }
-#volume::-webkit-slider-runnable-track { height: 14px; border-radius: 9px; border: 2px solid var(--line); background: linear-gradient(90deg, var(--gold) var(--v), #0c111d var(--v)); }
-#volume::-moz-range-track { height: 10px; border-radius: 9px; border: 2px solid var(--line); background: linear-gradient(90deg, var(--gold) var(--v), #0c111d var(--v)); }
-#volume::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; margin-top: -13px; border-radius: 9px; background: var(--navy); border: 3px solid var(--soft); box-shadow: inset 0 -5px 0 #0f1525; }
-#volume::-moz-range-thumb { box-sizing: border-box; width: 36px; height: 36px; border-radius: 9px; background: var(--navy); border: 3px solid var(--soft); box-shadow: inset 0 -5px 0 #0f1525; }
-#volume:focus-visible { outline: 3px solid var(--cyan); border-radius: 8px; }
+.dial { display: grid; grid-template-columns: 84px minmax(0, 1fr) 50px; align-items: center; gap: 8px; font-size: 14px; } .dial output { color: var(--gold); text-align: right; font-size: 13px; }
+.dial input { -webkit-appearance: none; appearance: none; width: 100%; height: 46px; margin: 0; background: none; cursor: pointer; touch-action: none; }
+.dial input::-webkit-slider-runnable-track { height: 14px; border-radius: 9px; border: 2px solid var(--line); background: linear-gradient(90deg, var(--gold) var(--v), #0c111d var(--v)); }
+.dial input::-moz-range-track { height: 10px; border-radius: 9px; border: 2px solid var(--line); background: linear-gradient(90deg, var(--gold) var(--v), #0c111d var(--v)); }
+.dial input::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; margin-top: -13px; border-radius: 9px; background: var(--navy); border: 3px solid var(--soft); box-shadow: inset 0 -5px 0 #0f1525; }
+.dial input::-moz-range-thumb { box-sizing: border-box; width: 36px; height: 36px; border-radius: 9px; background: var(--navy); border: 3px solid var(--soft); box-shadow: inset 0 -5px 0 #0f1525; }
+.dial input:focus-visible { outline: 3px solid var(--cyan); border-radius: 8px; }
 #views button { font-size: 12px; }
+.sets { margin-top: 8px; }
 .set { display: block; width: 100%; height: 48px; margin-bottom: 8px; border: 2px solid var(--line); border-radius: 8px; background: rgba(16, 23, 41, .92); }
 #help { font-size: 24px; color: var(--gold); justify-content: center; }
 .rule { border-top: 1px solid var(--line); padding: 6px 0 7px; font-size: 15px; line-height: 19px; } #t-body .rule p { margin: 4px 0 0; } #t-body b { font-weight: normal; color: var(--gold); }
@@ -118,6 +119,7 @@ h2 { font-weight: normal; font-size: 24px; line-height: 1.1; }
   #pick { padding: 8px; overflow: auto; } h1 { font-size: 26px; } .card { padding: 7px 10px; }
   .levels { margin: 5px 0; } .levels button { height: 40px; } .big { height: 46px; } #go { height: 58px; }
   #rocks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; } #rocks button { height: 44px; } #rocks img { width: 28px; height: 28px; } #rocks span { font-size: 14px; } #rocks span:not(.end) small, #rocks .end small, #all small { display: none !important; } #rocks #all { padding: 0 6px; } #all span { font-size: 12px !important; } #rocks div:has(#all) img { display: none; }
+  .sets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; } .set { height: 44px; margin: 0; font-size: 13px; } .dial input { height: 42px; }
   .tool { height: 58px; } .tool img { width: 30px; height: 30px; } #say { min-height: 63px; } .studio img { width: 120px; height: 120px; }
 }
 .score .won { color: var(--gold); }
